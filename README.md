@@ -11,7 +11,7 @@ A tablet math app for a Grade 8 student. It covers the foundations first, then G
 - **Find my starting point**: 20 questions, 2 per Foundations unit. It recommends where to start.
 - **Coach Owl 🦉, a virtual teacher with no AI.** Every message comes from rules in `js/coach.js`, so nothing leaves the device.
   - **Feedback that explains mistakes** (`diagnose()` in `js/checker.js`): a wrong sign, a misplaced decimal point, an upside-down fraction, an unsimplified answer, rounding the wrong way, a small arithmetic slip. Each Foundations question type also lists its own common mistakes ("traps"), such as adding before multiplying, or confusing perimeter with area.
-  - **Step-by-step hints**: every Foundations question carries its own steps, shown one at a time. Grade 8 hints go from a nudge, to the key idea, to the worked example. A missed question shows "How to solve it".
+  - **Step-by-step hints**: every Foundations question carries its own steps, shown one at a time. Every Grade 8 and Final Review question has its own steps too (`js/hints8.js`, written by hand), plus the common mistakes Coach Owl can name. A missed question shows "How to solve it".
   - **Encouragement that reacts to her**: praise for 3, 5 and 10 right in a row; credit for fixing an answer on the second try; a calm "let's slow down" plan after 3 misses in a row.
   - **Motivation**: a daily goal of 10 questions with a progress ring, 12 badges, and a greeting on Home that always gives **one next step**.
 - **Practice**:
@@ -81,6 +81,7 @@ Open `tests.html` in the browser. It checks the answer checker against about 80 
 | `js/practice.js` | Question flow, feedback, hints, results |
 | `js/checker.js` | Answer matching (numbers, fractions, scientific notation, lists, coordinates, text) and mistake diagnosis |
 | `js/coach.js` | Coach Owl: messages, daily goal, badges, next step |
+| `js/hints8.js` | Step-by-step hints and common mistakes for every Grade 8 question. Kept apart from `content.js`, so re-exporting the workbook keeps them; if a workbook question changes, update its hint too (`tests.html` flags any that no longer match) |
 | `js/foundations.js` | Foundations lessons and question generators |
 | `js/content.js` | Grade 8 units (generated) |
 | `js/ink.js` | Handwriting canvas and toolbar |

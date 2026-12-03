@@ -160,6 +160,37 @@ for (const u of FOUNDATIONS) for (let k = 0; k < 300; k++) {
 }
 log(noSteps === 0, `every generated Foundations question has step-by-step hints (${noSteps} missing)`);
 log(badTrap === 0, `no common-mistake trap matches a correct answer (${badTrap} clashes)`);
+// Every Grade 8 and Final Review question has Coach Owl hints; every hint key is used; traps never equal
+// the right answer and each one is recognised when typed.
+{
+  const { HINTS8, hintsFor, hintKey } = await import("./js/hints8.js");
+  const items = [];
+  for (const u of UNITS) for (const p of u.parts) {
+    if (p.kind === "q") for (const it of p.items) items.push({ u: u.id, q: it.q, a: it.a, self: false });
+    else if (p.kind === "explain") items.push({ u: u.id, q: p.q, a: p.a, self: true });
+  }
+  for (const r of FINAL_REVIEW) items.push({ u: `g8u${r.unit}`, q: r.q, a: r.a, self: false });
+  const used = new Set();
+  let missing = 0, clash = 0, deaf = 0;
+  for (const it of items) {
+    const h = hintsFor(it.u, it.q, it.self);
+    used.add(`${it.u}|${hintKey(it.q, it.self)}`);
+    if (!h.steps?.length || h.steps.some((x) => !x)) { missing++; if (missing < 6) log(false, `no hints: ${it.u} ${plain(typeof it.q === "string" ? it.q : it.q.code)}`); continue; }
+    const q = typeof it.q === "string" ? it.q : "";
+    for (const t of h.traps) {
+      if (check(String(t.v), it.a, q)) { clash++; if (clash < 6) log(false, `trap equals answer: ${it.u} ${plain(q)} trap=${t.v}`); continue; }
+      if (diagnose(String(t.v), it.a, q, { traps: h.traps }) !== t.msg) { deaf++; if (deaf < 6) log(false, `trap not recognised: ${it.u} ${plain(q)} trap=${t.v}`); }
+    }
+  }
+  const unused = Object.entries(HINTS8).flatMap(([u, qs]) => Object.keys(qs).map((k) => `${u}|${k}`)).filter((k) => !used.has(k));
+  unused.slice(0, 5).forEach((k) => log(false, `hint never used (typo in question?): ${k}`));
+  log(missing === 0, `every Grade 8 question has step-by-step hints (${items.length} questions, ${missing} missing)`);
+  log(unused.length === 0, `every Grade 8 hint matches a question (${unused.length} unused)`);
+  log(clash === 0, `no Grade 8 trap matches a correct answer (${clash} clashes)`);
+  log(deaf === 0, `every Grade 8 trap is recognised when typed (${deaf} not recognised)`);
+  const eq = hintsFor("g8u8", "x + 9 = 4");
+  log(/subtract/.test(diagnose("x = 13", "x = −5", "x + 9 = 4", { traps: eq.traps }) || ""), "an answer typed as \"x = 13\" still matches a known mistake");
+}
 document.getElementById("sum").textContent = `${pass} passed, ${fail} failed`;
 window.TEST_RESULT = { pass, fail, failures: [...out.querySelectorAll(".f")].map((x) => x.textContent) };
 </script>
