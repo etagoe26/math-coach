@@ -7,7 +7,7 @@ export const today = () => fmtDate(new Date());
 
 const fresh = () => ({
   v: 1, name: "", created: today(), placement: null, units: {}, mistakes: {}, days: [], lock: null,
-  settings: { fingerDraws: true, penSeen: false },
+  settings: { fingerDraws: true, penSeen: false, lastBackup: null, persisted: false },
   coach: freshCoach(),
 });
 // Coach Owl's memory: answers per day (for the daily goal), best run of correct answers,

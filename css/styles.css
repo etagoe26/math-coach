@@ -271,3 +271,6 @@ ol.steps { margin: 4px 0 0; padding-left: 1.3em; line-height: 1.6; }
 .badge .bi { display: block; font-size: 1.8rem; }
 .badge b { display: block; font-size: .95rem; }
 .badge small { color: var(--muted); font-size: .78rem; }
+
+/* Backup reminder (progress lives only on the tablet) */
+.backup-due { color: #b9770e; font-weight: 600; display: block; }

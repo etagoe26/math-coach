@@ -92,6 +92,8 @@ The app has a built-in coach. It's not AI and it doesn't go online: every messag
 - They will be **erased** if you clear Chrome's data or storage, uninstall Chrome, or reset the tablet. Uninstalling the Math Coach icon may also erase them.
 - **Back up** now and then: in Math Coach, tap **Me**, then **Grown-ups area** (parent PIN), then **Save backup file**. The file goes to the tablet's **Downloads** folder; copy it somewhere safe, such as Google Drive.
 - To restore: **Me**, then **Grown-ups area**, then **Restore from backup**, and pick the file.
+- **Reminders:** the Grown-ups area shows **Last backup: …**. If it's been 30 days or more, a 🔔 note also appears on her **Me** page.
+- The app asks Chrome to keep its data even when the tablet runs low on space. The Grown-ups area shows whether Chrome agreed (**Storage: …**). Installing Math Coach to the home screen usually makes Chrome agree.
 
 ---
 

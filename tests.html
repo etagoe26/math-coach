@@ -191,6 +191,50 @@ log(badTrap === 0, `no common-mistake trap matches a correct answer (${badTrap} 
   const eq = hintsFor("g8u8", "x + 9 = 4");
   log(/subtract/.test(diagnose("x = 13", "x = −5", "x + 9 = 4", { traps: eq.traps }) || ""), "an answer typed as \"x = 13\" still matches a known mistake");
 }
+// v10: right answers that used to be marked wrong, π answers, and "right amount, now tidy it" nudges.
+{
+  const { formNudge } = await import("./js/checker.js");
+  const v10 = [
+    // [typed, model answer, question, expected, options]
+    ["207.24", "About 207 m", "How far does it roll in 100 turns, in metres?", true],
+    ["207", "About 207 m", "", true],
+    ["208", "About 207 m", "", false],
+    ["bar", "Bar graph", "", true],
+    ["scatter", "Scatter plot", "", true],
+    ["line", "Line graph", "", true],
+    ["none", "No relationship", "", true],
+    ["Histogram", "Bar graph", "", false],
+    ["same", "Same price ($50.85)", "", true],
+    ["Store A", "Same price ($50.85)", "", false],
+    ["6 < x", "x &gt; 6", "x + 4 &gt; 10", true],
+    ["6 > x", "x &gt; 6", "x + 4 &gt; 10", false],
+    ["5 <= x", "x ≥ 5", "", true],
+    ["50.2", "50.24 cm^2", "r = 4 cm, A =", true, { approx: true }],
+    ["50.27", "50.24 cm^2", "r = 4 cm, A =", true, { approx: true }],
+    ["50", "50.24 cm^2", "r = 4 cm, A =", false, { approx: true }],
+    ["50.2", "50.24 cm^2", "r = 4 cm, A =", false],
+    ["706.86", "706.5 cm^2", "", true, { approx: true }],
+    ["700", "706.5 cm^2", "", false, { approx: true }],
+  ];
+  for (const [u, a, q, want, o] of v10) log(check(u, a, q, o || {}) === want, `check(${JSON.stringify(u)}, ${JSON.stringify(plain(a))}) → ${want}`);
+  const nudges = [
+    // [typed, model, context, expected pattern or null]
+    ["2/6", "1/3", "5/6 − 1/2 = 4A. Add and subtract. Simplify your answer.", /simplify.*by 2/i],
+    ["53/12", "4 5/12", "1 3/4 + 2 2/3 = 4A. Simplify your answer.", /mixed number/],
+    ["21/21", "1", "2 1/3 × 3/7 = 4B. Simplify your answer.", /whole number/],
+    ["1/3", "1/3", "4A. Simplify your answer.", null],
+    ["4 5/12", "4 5/12", "4A. Simplify your answer.", null],
+    ["2/6", "1/3", "Problem solving", null],
+    ["56 × 10^5", "5.6 × 10^6", "5 600 000 → sci. notation", /from 1 to under 10/],
+    ["5600000", "5.6 × 10^6", "5 600 000 → sci. notation", /scientific notation/],
+    ["5.6 × 10^6", "5.6 × 10^6", "5 600 000 → sci. notation", null],
+    ["320000", "320 000", "3.2 × 10^5 → standard", null],
+  ];
+  for (const [u, a, c, re] of nudges) {
+    const got = formNudge(u, a, c);
+    log(re ? re.test(got || "") : got === null, `formNudge(${JSON.stringify(u)} for ${JSON.stringify(a)}) → ${got ? got.replace(/<[^>]+>/g, "") : "null"}`);
+  }
+}
 document.getElementById("sum").textContent = `${pass} passed, ${fail} failed`;
 window.TEST_RESULT = { pass, fail, failures: [...out.querySelectorAll(".f")].map((x) => x.textContent) };
 </script>

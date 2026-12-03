@@ -19,9 +19,15 @@ const main = document.getElementById("main");
 let current = null;
 
 const unitLabel = (u) => (u.grade === "F" ? `F${u.num}` : `${u.num}`);
+// How long since the last backup file was saved: null = never. Progress lives only on this tablet.
+const daysSinceBackup = () => (state.settings.lastBackup
+  ? Math.round((new Date(today()) - new Date(state.settings.lastBackup)) / 864e5) : null);
+const backupDue = () => { const d = daysSinceBackup(); return state.days.length >= 3 && (d === null || d >= 30); };
 const unitPath = (u) => (u.grade === "F" ? `Foundations ${u.num}` : `Grade 8 · Unit ${u.num}`);
 
 // ------------------------------------------------------------------ item builders
+// Units whose answers use π ≈ 3.14: the real π, or rounding to 1 decimal, is also accepted.
+const PI_UNITS = new Set(["g8u14", "g8u15"]);
 function g8Items(u) {
   const out = [];
   const figFor = {};
@@ -36,7 +42,7 @@ function g8Items(u) {
     if (p.kind === "q") {
       p.items.forEach((it, ii) => out.push({
         key: `${u.id}-p${pi}-${ii}`, unitId: u.id, q: it.q, a: it.a,
-        head: (f && f.head) || p.head, fig: f ? f.fig : null, ...hintsFor(u.id, it.q),
+        head: (f && f.head) || p.head, fig: f ? f.fig : null, approx: PI_UNITS.has(u.id), ...hintsFor(u.id, it.q),
       }));
     } else if (p.kind === "explain") {
       out.push({ key: `${u.id}-p${pi}`, unitId: u.id, q: p.q, a: p.a, head: p.head, self: true, ...hintsFor(u.id, p.q, true) });
@@ -61,7 +67,7 @@ const unitItems = (u) => (u.grade === "F" ? fItems(u) : g8Items(u));
 // Older saved mistakes have no Grade 8 hints, so fill them in from hints8.js.
 const mistakeItems = () => openMistakes().map((m) => {
   const h = m.steps ? {} : hintsFor(m.unitId, m.q, m.self);
-  return { ...m, key: m.key, steps: m.steps || h.steps || null, traps: m.traps || h.traps || null };
+  return { ...m, key: m.key, steps: m.steps || h.steps || null, traps: m.traps || h.traps || null, approx: PI_UNITS.has(m.unitId) };
 });
 
 function dailyItems() {
@@ -80,7 +86,7 @@ function dailyItems() {
   return out.slice(0, 10);
 }
 const placementItems = () => FOUNDATIONS.flatMap((u) => genItems(u, 2));
-const finalItems = () => FINAL_REVIEW.map((r, i) => ({ key: `final-${i}`, unitId: `g8u${r.unit}`, q: r.q, a: r.a, head: `Grade 8 Unit ${r.unit}`, ...hintsFor(`g8u${r.unit}`, r.q) }));
+const finalItems = () => FINAL_REVIEW.map((r, i) => ({ key: `final-${i}`, unitId: `g8u${r.unit}`, q: r.q, a: r.a, head: `Grade 8 Unit ${r.unit}`, approx: PI_UNITS.has(`g8u${r.unit}`), ...hintsFor(`g8u${r.unit}`, r.q) }));
 
 // ------------------------------------------------------------------ small pieces
 const badge = (id) => {
@@ -426,7 +432,8 @@ function viewMe() {
       <div class="tiles">${ALL.filter((u) => state.units[u.id]).map((u) => tile(u)).join("") || `<p class="muted">Finish a practice session to see your units here.</p>`}</div>
     </div>
     <a class="qcard-link" href="#/parent"><span class="ic">\u{1F510}</span><b>Grown-ups area</b>
-      <small>${hasPin("parent") ? "Needs the parent PIN" : "Set up a parent PIN"}: progress details, teaching tips, backup and settings</small></a>`,
+      <small>${hasPin("parent") ? "Needs the parent PIN" : "Set up a parent PIN"}: progress details, teaching tips, backup and settings</small>
+      ${backupDue() ? `<small class="backup-due">\u{1F514} Time to save a backup of your progress. Ask a grown-up!</small>` : ""}</a>`,
     "Me - Math Coach");
 }
 
@@ -493,6 +500,14 @@ function viewParentArea() {
     <div class="card">
       <h3>Backup</h3>
       <p class="muted">All data lives only on this tablet. Save a backup now and then, especially before clearing browser data. A backup keeps the same PINs.</p>
+      ${(() => {
+        const d = daysSinceBackup();
+        const when = d === null ? "never" : d === 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
+        return `<p class="${backupDue() ? "backup-due" : "muted"}"><b>Last backup:</b> ${when}.${backupDue() ? " Please save one now, then copy the file somewhere safe (like Google Drive)." : ""}</p>`;
+      })()}
+      <p class="muted small"><b>Storage:</b> ${state.settings.persisted
+        ? "Chrome keeps Math Coach's data even when the tablet is low on space."
+        : "Chrome may clear Math Coach's data if the tablet runs low on space. Installing it to the home screen usually fixes this; backups keep it safe either way."}</p>
       <div class="row wrap"><button class="btn primary" id="exp">⬇️ Save backup file</button>
         <label class="btn ghost">⬆️ Restore from backup<input type="file" id="imp" accept="application/json" hidden></label>
         <button class="btn danger ghost" id="reset">Reset everything</button></div>
@@ -521,6 +536,8 @@ function viewParentArea() {
     const a = Object.assign(document.createElement("a"), { href: url, download: `math-coach-backup-${today()}.json` });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
+    state.settings.lastBackup = today(); saveNow();
+    setTimeout(viewParentArea, 300); // show the new "Last backup: today"
   };
   document.getElementById("imp").onchange = async (e) => {
     const f = e.target.files[0];
@@ -584,6 +601,14 @@ function routeInner() {
 window.addEventListener("hashchange", route);
 route();
 window.__mcReady = true; // the start-up safety net in index.html can stand down
+
+// Ask Chrome to keep this app's data even when the tablet is low on space: progress lives only here.
+(async () => {
+  try {
+    const ok = (await navigator.storage?.persisted?.()) || (await navigator.storage?.persist?.());
+    if (!!ok !== state.settings.persisted) { state.settings.persisted = !!ok; save(); }
+  } catch { /* older browsers: backups still work */ }
+})();
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
