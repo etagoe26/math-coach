@@ -71,13 +71,22 @@ function parseList(input) {
   return nums.every(Boolean) ? nums : null;
 }
 
-const SYNONYMS = { rational: "r", irrational: "i" };
+const SYNONYMS = {
+  rational: "r", irrational: "i",
+  // Short forms of graph names and other word answers (keys have no spaces).
+  bar: "bargraph", barchart: "bargraph", scatter: "scatterplot", scattergraph: "scatterplot",
+  line: "linegraph", linechart: "linegraph",
+  none: "norelationship", norelation: "norelationship", nolink: "norelationship", neither: "norelationship",
+  same: "sameprice", bothsame: "sameprice", thesame: "sameprice", theyarethesame: "sameprice",
+};
+const FLIP = { "<": ">", ">": "<", "<=": ">=", ">=": "<=" };
 
 export function normText(s) {
   let t = unify(plain(s))
     .replace(/^(the|a|an)\s+/, "")
     .replace(/[.!]+$/, "")
-    .replace(/\s+/g, "");
+    .replace(/\s+/g, "")
+    .replace(/^(-?[\d.\/]+)(<=|>=|<|>)([a-z])$/, (m, n, op, v) => v + FLIP[op] + n);
   return SYNONYMS[t] ?? t;
 }
 
@@ -103,9 +112,13 @@ function candidates(answer) {
   return [...new Set(out.map((x) => x.trim()).filter(Boolean))];
 }
 
-function close(u, c, { estimate }) {
+function close(u, c, { estimate, about, approx }) {
   if (c.repeating || u.repeating) return Math.abs(u.value - c.value) < 0.01 * Math.max(1, Math.abs(c.value));
   if (estimate) return Math.abs(u.value - c.value) <= 0.051;
+  // "About 207 m": any answer that rounds to it (207.24) is right.
+  if (about && Math.abs(u.value - c.value) <= 0.5 + 1e-9) return true;
+  // π answers made with 3.14: also accept the real π (within 0.1%) or the answer rounded to 1 decimal.
+  if (approx && (Math.abs(u.value - c.value) <= 0.001 * Math.abs(c.value) || Math.abs(u.value - Math.round(c.value * 10) / 10) < 1e-9)) return true;
   return Math.abs(u.value - c.value) <= 1e-9 * Math.max(1, Math.abs(c.value));
 }
 
@@ -119,20 +132,21 @@ export function isSelfCheck(answer) {
 }
 
 /** Does the typed answer match the model answer? `question` is used to allow rounding on estimates. */
-export function check(user, answer, question = "", { strict = false } = {}) {
+export function check(user, answer, question = "", { strict = false, approx = false } = {}) {
   if (!String(user).trim()) return false;
   if (strict) return candidates(answer).some((c) => normText(user) === normText(c));
   const q = typeof question === "string" ? plain(question) : "";
   const estimate = /≈|round|estimate|decimal/i.test(q) || plain(answer).includes("≈");
+  const about = /^about\s/i.test(plain(answer));
   const uText = normText(user);
   const uNum = parseNumber(user);
   const uList = parseList(user);
   for (const cand of candidates(answer)) {
     if (uText === normText(cand)) return true;
     const cNum = parseNumber(cand);
-    if (uNum && cNum && close(uNum, cNum, { estimate })) return true;
+    if (uNum && cNum && close(uNum, cNum, { estimate, about, approx })) return true;
     const cList = parseList(cand);
-    if (uList && cList && uList.length === cList.length && uList.every((u, i) => close(u, cList[i], { estimate })))
+    if (uList && cList && uList.length === cList.length && uList.every((u, i) => close(u, cList[i], { estimate, about, approx })))
       return true;
   }
   return false;
@@ -188,6 +202,36 @@ export function diagnose(user, answer, question = "", { strict = false, traps = 
       return "Check which digit you're rounding to, then look at the digit just to its <b>right</b>: 5 or more rounds up.";
     if (Number.isInteger(cv) && Number.isInteger(uv) && Math.abs(uv - cv) <= Math.max(2, Math.abs(cv) * 0.03))
       return "So close! Re-check your arithmetic: maybe a small slip when carrying or borrowing.";
+  }
+  return null;
+}
+
+// ------------------------------------------------------------------ "right amount, now tidy it"
+const gcd = (a, b) => (b ? gcd(b, a % b) : Math.abs(a));
+
+/**
+ * The answer has the right value but not the form the question asks for. Returns a nudge, or null.
+ * `context` is the question plus its heading ("4A. Add and subtract. Simplify your answer.").
+ */
+export function formNudge(user, answer, context = "") {
+  const t = unify(String(user ?? "")).replace(/\s+/g, " ").trim();
+  const ctx = plain(context);
+  if (/simplif|lowest/i.test(ctx)) {
+    const m = t.match(/^-?(?:(\d+) )?(\d+)\s*\/\s*(\d+)$/);
+    if (m) {
+      const [, whole, top, bottom] = m.map((x) => (x === undefined ? x : +x));
+      const g = gcd(top, bottom);
+      if (bottom === 1 || top % bottom === 0) return `Right amount! ${top}/${bottom} is a whole number. Write it as <b>${top / bottom}</b>.`;
+      if (g > 1) return `Right amount! Now <b>simplify</b> it: divide the top and bottom by ${g}.`;
+      const model = plain(answer);
+      if (whole === undefined && top > bottom && /^\d+ \d+\/\d+/.test(model))
+        return "Right amount! Now write it as a <b>mixed number</b> (a whole number and a fraction, like 2 1/2).";
+    }
+  }
+  if (/sci\.? notation|scientific notation/i.test(ctx) && !/standard/i.test(ctx)) {
+    const sn = t.match(/^-?(\d*\.?\d+)\s*\*\s*10\s*\^/);
+    if (sn && (+sn[1] < 1 || +sn[1] >= 10)) return "Right amount! In scientific notation the front number must be <b>from 1 to under 10</b>. Move the decimal point and change the power.";
+    if (!sn) return "That's the right number! Now write it in <b>scientific notation</b>: (a number from 1 to under 10) × 10^power.";
   }
   return null;
 }

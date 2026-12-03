@@ -1,6 +1,6 @@
 // One question at a time with instant feedback, hints, a handwriting scratchpad and a results screen.
 // Items: {key?, unitId, q, a, strict?, self?, head?, fig?}
-import { check, isSelfCheck, plain, diagnose } from "./checker.js";
+import { check, isSelfCheck, plain, diagnose, formNudge } from "./checker.js";
 import { fmt, esc } from "./format.js";
 import { FIGURES } from "./figures.js";
 import { InkCanvas, inkToolbar } from "./ink.js";
@@ -115,8 +115,15 @@ export function runPractice(host, opts) {
       if (fb.dataset.done) return;
       const v = input.value;
       if (!v.trim()) { fb.innerHTML = bubble("", say("empty")); return; }
+      const ok = check(v, it.a, typeof it.q === "string" ? it.q : "", { strict: it.strict, approx: it.approx });
+      // Right value, wrong form (not simplified, not scientific notation): nudge once, like a teacher, without a wrong mark.
+      const tidy = ok && !opts.oneTry && !it.nudged ? formNudge(v, it.a, `${typeof it.q === "string" ? it.q : ""} ${it.head || ""}`) : null;
+      if (tidy) {
+        it.nudged = true;
+        fb.innerHTML = bubble("try", `<div class="why">\u{1F50E} ${tidy}</div><small class="muted">Fix it and tap <b>Check</b> again.</small>`);
+        return;
+      }
       tries.n++;
-      const ok = check(v, it.a, typeof it.q === "string" ? it.q : "", { strict: it.strict });
       if (ok) {
         fb.dataset.done = 1;
         input.classList.add("is-good");
