@@ -1,5 +1,6 @@
 import { UNITS as G8, FINAL_REVIEW } from "./content.js";
 import { FOUNDATIONS } from "./foundations.js";
+import { hintsFor } from "./hints8.js";
 import { fmt, esc, STRAND_COLOR, shuffle } from "./format.js";
 import { isSelfCheck } from "./checker.js";
 import { runPractice } from "./practice.js";
@@ -35,10 +36,10 @@ function g8Items(u) {
     if (p.kind === "q") {
       p.items.forEach((it, ii) => out.push({
         key: `${u.id}-p${pi}-${ii}`, unitId: u.id, q: it.q, a: it.a,
-        head: (f && f.head) || p.head, fig: f ? f.fig : null,
+        head: (f && f.head) || p.head, fig: f ? f.fig : null, ...hintsFor(u.id, it.q),
       }));
     } else if (p.kind === "explain") {
-      out.push({ key: `${u.id}-p${pi}`, unitId: u.id, q: p.q, a: p.a, head: p.head, self: true });
+      out.push({ key: `${u.id}-p${pi}`, unitId: u.id, q: p.q, a: p.a, head: p.head, self: true, ...hintsFor(u.id, p.q, true) });
     }
   });
   return out;
@@ -57,7 +58,11 @@ function fItems(u) {
   return [...genItems(u, 10), { key: `${u.id}-explain`, unitId: u.id, q: u.explain.q, a: u.explain.a, self: true, head: "Think about it" }];
 }
 const unitItems = (u) => (u.grade === "F" ? fItems(u) : g8Items(u));
-const mistakeItems = () => openMistakes().map((m) => ({ ...m, key: m.key }));
+// Older saved mistakes have no Grade 8 hints, so fill them in from hints8.js.
+const mistakeItems = () => openMistakes().map((m) => {
+  const h = m.steps ? {} : hintsFor(m.unitId, m.q, m.self);
+  return { ...m, key: m.key, steps: m.steps || h.steps || null, traps: m.traps || h.traps || null };
+});
 
 function dailyItems() {
   const out = shuffle(mistakeItems()).slice(0, 4);
@@ -75,7 +80,7 @@ function dailyItems() {
   return out.slice(0, 10);
 }
 const placementItems = () => FOUNDATIONS.flatMap((u) => genItems(u, 2));
-const finalItems = () => FINAL_REVIEW.map((r, i) => ({ key: `final-${i}`, unitId: `g8u${r.unit}`, q: r.q, a: r.a, head: `Grade 8 Unit ${r.unit}` }));
+const finalItems = () => FINAL_REVIEW.map((r, i) => ({ key: `final-${i}`, unitId: `g8u${r.unit}`, q: r.q, a: r.a, head: `Grade 8 Unit ${r.unit}`, ...hintsFor(`g8u${r.unit}`, r.q) }));
 
 // ------------------------------------------------------------------ small pieces
 const badge = (id) => {

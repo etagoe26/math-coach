@@ -72,7 +72,7 @@ Part A puts the app on your GitHub Pages site. Part B installs it on the Samsung
 
 The app has a built-in coach. It's not AI and it doesn't go online: every message comes from fixed rules inside the app.
 - **When she gets an answer wrong,** it says what probably went wrong (for example, "the decimal point moved the wrong way") and gives her a second try.
-- **💡 Hint** shows one step at a time.
+- **💡 Hint** shows one step at a time, for every question from Foundations to the Grade 8 Final Review.
 - **When she misses twice,** it shows the answer and how to solve it.
 - **It praises streaks and effort,** and suggests a calmer plan when she's stuck.
 - **On Home,** a daily goal of 10 questions, badges, and "Your next step" always show her what to do.

@@ -155,7 +155,8 @@ export function diagnose(user, answer, question = "", { strict = false, traps = 
   const u = String(user ?? "").trim();
   if (!u) return null;
   const q = typeof question === "string" ? plain(question) : "";
-  const uNum = parseNumber(u);
+  // Also read "x = 13" as 13, so equation answers can match a known mistake.
+  const uNum = parseNumber(u) || parseNumber(u.replace(/^[a-z]\s*=\s*/i, ""));
   for (const t of traps) {
     if (typeof t.v === "number" ? uNum && near(uNum.value, t.v) : normText(u) === normText(t.v)) return t.msg;
   }
