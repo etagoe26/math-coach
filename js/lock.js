@@ -1,7 +1,7 @@
 // Parent and child PINs, kept on this device only. PINs are stored as salted SHA-256 hashes, never as
 // the digits themselves. This keeps casual hands out of the grown-ups area; it is not bank-grade security
 // (anyone who clears the browser's data can start over, which also erases the child's progress).
-import { state, saveNow } from "./store.js";
+import { state, saveNow, home, saveHome } from "./store.js";
 import { esc } from "./format.js";
 
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -16,17 +16,22 @@ async function hash(pin, salt) {
 }
 const newSalt = () => hex(crypto.getRandomValues(new Uint8Array(16)));
 
-export const hasPin = (kind) => !!state.lock?.[kind];
+// The parent PIN belongs to the household (one for all children); each child can have their own child PIN.
+const pinRec = (kind) => (kind === "parent" ? home.parent : state.lock?.[kind]);
+export const hasPin = (kind) => !!pinRec(kind);
 export async function setPin(kind, pin) {
   const salt = newSalt();
-  state.lock = { ...(state.lock || {}), [kind]: { salt, hash: await hash(pin, salt) } };
+  const rec = { salt, hash: await hash(pin, salt) };
+  if (kind === "parent") { home.parent = rec; saveHome(); return; }
+  state.lock = { ...(state.lock || {}), [kind]: rec };
   saveNow();
 }
 export function clearPin(kind) {
+  if (kind === "parent") { home.parent = null; saveHome(); return; }
   if (state.lock) { delete state.lock[kind]; saveNow(); }
 }
 export async function verifyPin(kind, pin) {
-  const rec = state.lock?.[kind];
+  const rec = pinRec(kind);
   return !!rec && (await hash(pin, rec.salt)) === rec.hash;
 }
 

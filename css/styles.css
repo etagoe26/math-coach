@@ -274,3 +274,17 @@ ol.steps { margin: 4px 0 0; padding-left: 1.3em; line-height: 1.6; }
 
 /* Backup reminder (progress lives only on the tablet) */
 .backup-due { color: #b9770e; font-weight: 600; display: block; }
+
+/* Several children on one tablet */
+.who { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; margin: 18px 0; }
+.who-kid { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 10px; border: 2px solid var(--line);
+  border-radius: 16px; background: #fff; font: inherit; font-size: 1.1rem; cursor: pointer; }
+.who-kid:hover, .who-kid:focus-visible { border-color: var(--blue); }
+.avatar { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: #fff; font-weight: 800; font-size: 1.2rem; flex: none; }
+.who-kid .avatar { width: 64px; height: 64px; font-size: 1.7rem; }
+.kid-list { display: grid; gap: 8px; margin: 10px 0 14px; }
+.kid-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.kid-row b { flex: 1; }
+.kid-row .tag { font-size: .8rem; padding: 2px 8px; border-radius: 99px; background: #e8f1fb; color: var(--blue); }
+.switch-kid { display: inline-block; font-size: .9rem; margin: 2px 0 6px; }
+.grow { flex: 1; min-width: 180px; }

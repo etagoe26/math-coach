@@ -68,6 +68,17 @@ Part A puts the app on your GitHub Pages site. Part B installs it on the Samsung
 - **Forgot the parent PIN?** There's no recovery. The only way back in is to clear Math Coach's data in Chrome, which erases her progress (tap ⋮, then **Settings**, then **Site settings**, then **All sites**, then your site, then **Clear & reset**). A backup file restores progress, but it also keeps the old PINs.
 - This is a lock to keep casual hands out, not bank-level security. Someone who clears Chrome's data can start over, but that also wipes the progress.
 
+### More than one child on the tablet
+
+Each child gets their own progress, badges, mistakes and notebook.
+- **Add a child:** **Me**, then **Grown-ups area** (parent PIN), then **👥 Children on this tablet**. Type the child's first name and tap **+ Add child**.
+- **Who's practising?** Once there are two or more children, the app asks this every time it opens and after 10 minutes away. Each child taps their own name.
+- **Child PINs** are per child, and optional. Your one **parent PIN** opens the Grown-ups area for all of them, and also unlocks any child.
+- **See a child's progress:** in the Grown-ups area, tap **See progress** next to their name. **Lock & exit** then goes back to **Who's practising?**, so the tablet is never left in the wrong child's profile.
+- **Remove a child** erases only that child's progress and notebook. Save a backup first.
+- A **backup file** holds every child on the tablet. Restoring it replaces all of them.
+- On **another child's own tablet**, the app is completely separate: its own progress and its own parent PIN. Nothing is shared between devices.
+
 ### Coach Owl 🦉
 
 The app has a built-in coach. It's not AI and it doesn't go online: every message comes from fixed rules inside the app.

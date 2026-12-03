@@ -8,8 +8,8 @@ import { openEditor, newPage, PAGE_TYPES, SUBJECTS } from "./notebook.js";
 import { hasPin, verifyPin, clearPin, pinPad, createPinFlow } from "./lock.js";
 import { OWL, greeting, nextStep, goalRing, badgeShelf, checkBadges, badgeToast, todayCount, DAILY_GOAL, BADGES } from "./coach.js";
 import {
-  state, save, saveNow, streak, unitRec, recordSession, unitLevel, openMistakes, LEVEL_TEXT, pages, replaceState,
-  resetState, today,
+  state, save, saveNow, streak, unitRec, recordSession, unitLevel, openMistakes, LEVEL_TEXT, pages,
+  today, home, kids, activeKid, switchKid, addKid, removeKid, exportAll, importAll, resetAll,
 } from "./store.js";
 
 const ALL = [...FOUNDATIONS, ...G8];
@@ -20,8 +20,9 @@ let current = null;
 
 const unitLabel = (u) => (u.grade === "F" ? `F${u.num}` : `${u.num}`);
 // How long since the last backup file was saved: null = never. Progress lives only on this tablet.
-const daysSinceBackup = () => (state.settings.lastBackup
-  ? Math.round((new Date(today()) - new Date(state.settings.lastBackup)) / 864e5) : null);
+const lastBackup = () => home.lastBackup || state.settings.lastBackup;
+const daysSinceBackup = () => (lastBackup()
+  ? Math.round((new Date(today()) - new Date(lastBackup())) / 864e5) : null);
 const backupDue = () => { const d = daysSinceBackup(); return state.days.length >= 3 && (d === null || d >= 30); };
 const unitPath = (u) => (u.grade === "F" ? `Foundations ${u.num}` : `Grade 8 · Unit ${u.num}`);
 
@@ -141,6 +142,34 @@ function viewWelcome() {
   nm.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
 }
 
+// ------------------------------------------------------------------ several children on one tablet
+// The picker shows when the app opens (and after 10 minutes away) if more than one child uses this tablet.
+const PICKED = "mathcoach.picked";
+const picked = () => { try { return sessionStorage.getItem(PICKED) === home.active; } catch { return true; } };
+const setPicked = (on) => { try { on ? sessionStorage.setItem(PICKED, home.active) : sessionStorage.removeItem(PICKED); } catch { /* ignore */ } };
+const COLORS = ["#2f6db5", "#2e8b57", "#8e44ad", "#d35400", "#16808a", "#c0392b"];
+const avatar = (k, i) => `<span class="avatar" style="background:${COLORS[i % COLORS.length]}">${esc((k.name || "?").slice(0, 1).toUpperCase())}</span>`;
+const switchLink = () => (kids().length > 1
+  ? `<a class="switch-kid" href="#/who">\u{1F465} Not ${esc(state.name)}? Switch</a>` : "");
+
+function viewWho() {
+  setNav("");
+  setView(`<div class="card welcome">
+    <div class="big">\u{1F44B}</div>
+    <h1>Who's practising?</h1>
+    <p class="muted">Tap your name.</p>
+    <div class="who">${kids().map((k, i) => `<button class="who-kid" data-id="${esc(k.id)}">${avatar(k, i)}<b>${esc(k.name || "New child")}</b></button>`).join("")}</div>
+    <p class="muted small">Grown-ups add or remove children in <a href="#/parent">\u{1F510} Grown-ups area</a>.</p></div>`, "Who's practising? - Math Coach");
+  main.querySelector(".who").addEventListener("click", (e) => {
+    const b = e.target.closest(".who-kid");
+    if (!b) return;
+    if (b.dataset.id !== home.active) { switchKid(b.dataset.id); childUnlocked = false; }
+    setPicked(true);
+    location.hash = "#/";
+    route();
+  });
+}
+
 function viewHome() {
   setNav("home");
   const n = Object.values(state.units).reduce((a, u) => a + u.sessions.length, 0);
@@ -157,7 +186,7 @@ function viewHome() {
       <div class="coach-top">
         <span class="owl big-owl">${OWL}</span>
         <div class="coach-text">
-          <h1>${esc(greeting(state.name))}</h1>
+          <h1>${esc(greeting(state.name))}</h1>${switchLink()}
           <p class="muted">${n ? `${n} practice session${n === 1 ? "" : "s"} done${streak() ? ` · \u{1F525} ${streak()}-day streak` : ""} · ${Object.keys(state.coach.badges).length} of ${BADGES.length} badges` : "I'll show you what to do next, every time you open the app."}</p>
         </div>
         <a class="goal" href="#/me" title="Today's goal">${goalRing(70)}<small>today</small></a>
@@ -409,7 +438,11 @@ function viewChildLock() {
 
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { hiddenAt = Date.now(); parentUnlocked = false; return; }
-  if (hasPin("child") && hiddenAt && Date.now() - hiddenAt > CHILD_RELOCK_MS) { childUnlocked = false; route(); }
+  if (hiddenAt && Date.now() - hiddenAt > CHILD_RELOCK_MS) {
+    if (kids().length > 1) setPicked(false);
+    if (hasPin("child")) childUnlocked = false;
+    route();
+  }
 });
 
 function viewMe() {
@@ -417,7 +450,7 @@ function viewMe() {
   checkBadges();
   const totalQ = Object.values(state.units).reduce((a, u) => a + u.sessions.reduce((b, s) => b + s.t, 0), 0);
   const counts = [4, 3, 2, 1].map((lv) => [lv, ALL.filter((u) => unitLevel(u.id) === lv).length]);
-  setView(`<h1 class="page-title">${esc(state.name)}'s progress</h1>
+  setView(`<h1 class="page-title">${esc(state.name)}'s progress</h1>${switchLink()}
     <div class="stats">
       <div><b>${streak()}</b><small>day streak</small></div>
       <div><b>${state.days.length}</b><small>days practised</small></div>
@@ -484,14 +517,23 @@ function viewParentArea() {
     </div>
     <details class="card grown"><summary><b>\u{1F4A1} Teaching tips by Grade 8 unit</b></summary>${tips}</details>
     <div class="card">
-      <h3>Child's profile</h3>
-      <label class="field">Name shown in the app <input id="nm" value="${esc(state.name)}" maxlength="40"></label>
+      <h3>\u{1F465} Children on this tablet</h3>
+      <p class="muted small">Each child has their own progress, badges, mistakes and notebook. The parent PIN covers all of them.
+        The progress above is for <b>${esc(state.name)}</b>.</p>
+      <div class="kid-list">${kids().map((k, i) => `<div class="kid-row">${avatar(k, i)}<b>${esc(k.name || "New child")}</b>
+        ${k.id === home.active ? `<span class="tag">showing</span>`
+          : `<button class="btn ghost small" data-view="${esc(k.id)}">See progress</button>`}
+        ${kids().length > 1 ? `<button class="btn ghost small danger" data-remove="${esc(k.id)}">Remove</button>` : ""}</div>`).join("")}</div>
+      <label class="field">Name of ${esc(state.name)} shown in the app <input id="nm" value="${esc(state.name)}" maxlength="40"></label>
+      <div class="row wrap"><input id="newkid" class="grow" maxlength="40" placeholder="Another child's first name" autocomplete="off">
+        <button class="btn primary" id="addkid">+ Add child</button></div>
+      <p id="kid-msg" class="small" aria-live="polite"></p>
     </div>
     <div class="card">
       <h3>\u{1F510} PINs</h3>
       <div class="row wrap between"><span><b>Parent PIN</b>: on. Protects this area.</span>
         <button class="btn ghost" id="chgParent">Change parent PIN</button></div>
-      <div class="row wrap between"><span><b>Child PIN</b>: ${childOn ? "on. Asked when the app opens, and after 10 minutes away." : "off. The app opens straight to her lessons."}</span>
+      <div class="row wrap between"><span><b>Child PIN for ${esc(state.name)}</b>: ${childOn ? "on. Asked when the app opens, and after 10 minutes away." : "off. The app opens straight to the lessons."}</span>
         <span class="row wrap">${childOn
           ? `<button class="btn ghost" id="setChild">Change child PIN</button><button class="btn ghost danger" id="offChild">Turn off</button>`
           : `<button class="btn primary" id="setChild">Turn on child PIN</button>`}</span></div>
@@ -512,7 +554,34 @@ function viewParentArea() {
         <label class="btn ghost">⬆️ Restore from backup<input type="file" id="imp" accept="application/json" hidden></label>
         <button class="btn danger ghost" id="reset">Reset everything</button></div>
     </div>`, "Grown-ups - Math Coach");
-  document.getElementById("lockbtn").onclick = () => { parentUnlocked = false; };
+  document.getElementById("lockbtn").onclick = (e) => {
+    parentUnlocked = false;
+    // Several children: hand the tablet back through "Who's practising?" so nobody lands in the wrong profile.
+    if (kids().length > 1) { e.preventDefault(); setPicked(false); location.hash = "#/who"; }
+  };
+  main.querySelector(".kid-list").addEventListener("click", async (e) => {
+    const v = e.target.closest("[data-view]"), r = e.target.closest("[data-remove]");
+    if (v) { switchKid(v.dataset.view); childUnlocked = false; setPicked(true); viewParentArea(); }
+    if (r) {
+      const k = kids().find((x) => x.id === r.dataset.remove);
+      if (!confirm(`Remove ${k.name || "this child"} and erase all of their progress and notebook pages?`)) return;
+      if (!confirm("Are you sure? Save a backup first if you might want it back.")) return;
+      await removeKid(k.id);
+      viewParentArea();
+    }
+  });
+  const add = () => {
+    const box = document.getElementById("newkid"), name = box.value.trim();
+    if (!name) { document.getElementById("kid-msg").innerHTML = `<span class="bad-msg">Type the child's first name first.</span>`; box.focus(); return; }
+    if (kids().some((k) => k.name.toLowerCase() === name.toLowerCase())) {
+      document.getElementById("kid-msg").innerHTML = `<span class="bad-msg">There's already a child called ${esc(name)}.</span>`; return;
+    }
+    switchKid(addKid(name)); childUnlocked = false; setPicked(true);
+    viewParentArea();
+    document.getElementById("kid-msg").innerHTML = `<span class="good-msg">Added ${esc(name)}. Their progress starts fresh; on their first visit they'll be offered "Find my starting point".</span>`;
+  };
+  document.getElementById("addkid").onclick = add;
+  document.getElementById("newkid").addEventListener("keydown", (e) => { if (e.key === "Enter") add(); });
   document.getElementById("nm").onchange = (e) => { state.name = e.target.value.trim().slice(0, 40) || state.name; saveNow(); };
   const pinScreen = (kind, title, sub) => {
     setView(`<div id="pinhost"></div>`, "PIN - Math Coach");
@@ -531,12 +600,12 @@ function viewParentArea() {
     if (confirm("Turn off the child PIN? The app will open without asking.")) { clearPin("child"); viewParentArea(); }
   });
   document.getElementById("exp").onclick = async () => {
-    const data = { app: "math-coach", version: 1, exported: new Date().toISOString(), state, pages: await pages.all() };
+    const data = await exportAll(); // every child on this tablet, plus the PINs and notebook pages
     const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
     const a = Object.assign(document.createElement("a"), { href: url, download: `math-coach-backup-${today()}.json` });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    state.settings.lastBackup = today(); saveNow();
+    home.lastBackup = today(); saveNow();
     setTimeout(viewParentArea, 300); // show the new "Last backup: today"
   };
   document.getElementById("imp").onchange = async (e) => {
@@ -544,20 +613,21 @@ function viewParentArea() {
     if (!f) return;
     try {
       const data = JSON.parse(await f.text());
-      if (data.app !== "math-coach" || !data.state) throw new Error("not a Math Coach backup");
-      if (!confirm("Replace everything on this tablet with this backup?")) return;
-      replaceState(data.state);
-      await pages.clear();
-      for (const p of data.pages || []) await pages.put(p);
+      if (data.app !== "math-coach" || !(data.state || data.kids)) throw new Error("not a Math Coach backup");
+      const ask = data.kids
+        ? `Replace ALL children on this tablet with this backup (${Object.keys(data.kids).length} child${Object.keys(data.kids).length === 1 ? "" : "ren"})?`
+        : `This backup is from before profiles and holds one child. Replace ${state.name}'s progress and notebook with it?`;
+      if (!confirm(ask)) return;
+      await importAll(data);
       location.hash = "#/";
       location.reload();
     } catch (err) { alert("That file couldn't be restored: " + err.message); }
   };
   document.getElementById("reset").onclick = async () => {
-    if (!confirm("Erase ALL progress and notebook pages on this tablet?")) return;
+    if (!confirm("Erase EVERY child's progress, the notebook pages and the PINs on this tablet?")) return;
     if (!confirm("Are you sure? Save a backup first if you might want it back.")) return;
-    resetState();
-    await pages.clear();
+    await resetAll();
+    parentUnlocked = false; childUnlocked = false;
     location.hash = "#/welcome";
   };
 }
@@ -579,8 +649,10 @@ function screenFailed(err) {
 function routeInner() {
   const parts = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
   document.body.classList.remove("locked");
-  if (!state.name && parts[0] !== "welcome") { location.hash = "#/welcome"; return; }
   const [a, b, c] = parts;
+  if (kids().length > 1 && !picked() && a !== "parent" && a !== "who") return viewWho();
+  if (a === "who") return kids().length > 1 ? viewWho() : (location.hash = "#/");
+  if (!state.name && a !== "welcome") { location.hash = "#/welcome"; return; }
   if (a !== "parent") parentUnlocked = false; // leaving the grown-ups area always re-locks it
   if (a === "welcome") return viewWelcome();
   if (a === "parent-setup") {

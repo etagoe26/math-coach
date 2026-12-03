@@ -1,5 +1,10 @@
 // Everything is stored on this device only: progress in localStorage, notebook pages in IndexedDB.
+// One tablet can hold several children ("profiles"). The household record lists them and holds the
+// parent PIN; each child's progress has its own key. The first child keeps the original key, so
+// progress saved before profiles existed is picked up as it is.
 const KEY = "mathcoach.v1";
+const HOME_KEY = "mathcoach.home";
+const keyFor = (id) => (id === "p1" ? KEY : `${KEY}.${id}`);
 
 const pad = (n) => String(n).padStart(2, "0");
 const fmtDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -14,15 +19,37 @@ const fresh = () => ({
 // "fixed it on the second try" count, mistakes fixed, and badges earned (id -> date).
 const freshCoach = () => ({ byDay: {}, bestRun: 0, retries: 0, fixed: 0, correct: 0, badges: {} });
 
-function load() {
+const normalize = (s) => ({ ...fresh(), ...s, settings: { ...fresh().settings, ...(s.settings || {}) }, coach: { ...freshCoach(), ...(s.coach || {}) } });
+
+function readKid(id) {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && s.v === 1) return { ...fresh(), ...s, settings: { ...fresh().settings, ...(s.settings || {}) }, coach: { ...freshCoach(), ...(s.coach || {}) } };
+    const s = JSON.parse(localStorage.getItem(keyFor(id)));
+    if (s && s.v === 1) return normalize(s);
   } catch { /* private mode or corrupt data: start fresh */ }
   return fresh();
 }
+const freshHome = () => ({ v: 1, active: "p1", kids: [{ id: "p1", name: "" }], parent: null, lastBackup: null });
+function loadHome() {
+  try {
+    const h = JSON.parse(localStorage.getItem(HOME_KEY));
+    if (h && h.v === 1 && Array.isArray(h.kids) && h.kids.length) {
+      if (!h.kids.some((k) => k.id === h.active)) h.active = h.kids[0].id;
+      return h;
+    }
+  } catch { /* start fresh */ }
+  // First start with profiles: wrap the existing single child and move the parent PIN to the household.
+  const s = readKid("p1");
+  return { ...freshHome(), kids: [{ id: "p1", name: s.name || "" }], parent: s.lock?.parent || null, lastBackup: s.settings.lastBackup || null };
+}
 
-export let state = load();
+/** The household: { active, kids: [{id, name}], parent: PIN record, lastBackup }. */
+export let home = loadHome();
+export function saveHome() {
+  try { localStorage.setItem(HOME_KEY, JSON.stringify(home)); } catch (e) { console.warn("save failed", e); }
+}
+/** The active child's progress. */
+export let state = readKid(home.active);
+if (state.lock?.parent) { delete state.lock.parent; } // the parent PIN now lives in the household
 
 let timer;
 export function save() {
@@ -30,13 +57,83 @@ export function save() {
   timer = setTimeout(saveNow, 150);
 }
 export function saveNow() {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { console.warn("save failed", e); }
+  clearTimeout(timer);
+  try { localStorage.setItem(keyFor(home.active), JSON.stringify(state)); } catch (e) { console.warn("save failed", e); }
+  const kid = home.kids.find((k) => k.id === home.active);
+  if (kid) kid.name = state.name;
+  saveHome();
 }
+saveNow(); // writes the household record on the very first start
+
+/** Replace the active child's progress (restoring an old one-child backup). */
 export function replaceState(s) {
-  state = { ...fresh(), ...s, settings: { ...fresh().settings, ...(s.settings || {}) }, coach: { ...freshCoach(), ...(s.coach || {}) } };
+  state = normalize(s);
+  if (state.lock?.parent) {
+    if (!home.parent) home.parent = state.lock.parent;
+    delete state.lock.parent;
+  }
   saveNow();
 }
-export function resetState() { replaceState(fresh()); }
+
+// ------------------------------------------------------------------ children (profiles)
+export const kids = () => home.kids;
+export const activeKid = () => home.kids.find((k) => k.id === home.active);
+export function switchKid(id) {
+  if (id === home.active || !home.kids.some((k) => k.id === id)) return;
+  saveNow();
+  home.active = id;
+  state = readKid(id);
+  saveHome();
+}
+export function addKid(name) {
+  const id = "p" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+  const s = fresh();
+  s.name = name.slice(0, 40);
+  localStorage.setItem(keyFor(id), JSON.stringify(s));
+  home.kids.push({ id, name: s.name });
+  saveHome();
+  return id;
+}
+export async function removeKid(id) {
+  if (home.kids.length <= 1 || !home.kids.some((k) => k.id === id)) return false;
+  if (id === home.active) switchKid(home.kids.find((k) => k.id !== id).id);
+  home.kids = home.kids.filter((k) => k.id !== id);
+  localStorage.removeItem(keyFor(id));
+  saveHome();
+  for (const p of await rawPages()) if (ownerOf(p) === id) await pages.del(p.id);
+  return true;
+}
+
+/** Everything on the tablet, for a backup file: the household, every child, every notebook page. */
+export async function exportAll() {
+  saveNow();
+  const all = Object.fromEntries(home.kids.map((k) => [k.id, k.id === home.active ? state : readKid(k.id)]));
+  return { app: "math-coach", version: 2, exported: new Date().toISOString(), home, kids: all, pages: await rawPages() };
+}
+/** Restore a backup file. Version 2 holds every child; version 1 (before profiles) holds one child. */
+export async function importAll(data) {
+  if (data.version >= 2 && data.home && data.kids) {
+    for (const k of home.kids) localStorage.removeItem(keyFor(k.id));
+    home = { ...freshHome(), ...data.home };
+    for (const [id, s] of Object.entries(data.kids)) localStorage.setItem(keyFor(id), JSON.stringify(normalize(s)));
+    saveHome();
+    state = readKid(home.active);
+    await clearAllPages();
+    for (const p of data.pages || []) await pages.put(p);
+  } else {
+    replaceState(data.state);
+    await pages.clear();
+    for (const p of data.pages || []) await pages.put({ ...p, owner: home.active });
+  }
+}
+/** Erase every child, the PINs and all notebook pages. */
+export async function resetAll() {
+  for (const k of home.kids) localStorage.removeItem(keyFor(k.id));
+  home = freshHome();
+  state = fresh();
+  saveNow();
+  await clearAllPages();
+}
 
 export function markDay() {
   const d = today();
@@ -121,10 +218,21 @@ const lsWrite = (o) => localStorage.setItem(FALLBACK, JSON.stringify(o));
 async function safe(idbFn, lsFn) {
   try { return await idbFn(); } catch { return lsFn(); }
 }
+// Each page belongs to one child. Pages saved before profiles existed belong to the first child.
+const ownerOf = (p) => p.owner || "p1";
+const rawPages = () => safe(() => tx("readonly", (s) => s.getAll()), () => Object.values(lsPages()));
+const clearAllPages = () => safe(() => tx("readwrite", (s) => s.clear()), () => lsWrite({}));
 export const pages = {
-  all: () => safe(() => tx("readonly", (s) => s.getAll()), () => Object.values(lsPages())),
-  get: (id) => safe(() => tx("readonly", (s) => s.get(id)), () => lsPages()[id]),
-  put: (p) => safe(() => tx("readwrite", (s) => s.put(p)), () => { const o = lsPages(); o[p.id] = p; lsWrite(o); }),
+  all: async () => (await rawPages()).filter((p) => ownerOf(p) === home.active),
+  get: async (id) => {
+    const p = await safe(() => tx("readonly", (s) => s.get(id)), () => lsPages()[id]);
+    return p && ownerOf(p) === home.active ? p : undefined;
+  },
+  put: (p) => {
+    if (!p.owner) p.owner = home.active;
+    return safe(() => tx("readwrite", (s) => s.put(p)), () => { const o = lsPages(); o[p.id] = p; lsWrite(o); });
+  },
   del: (id) => safe(() => tx("readwrite", (s) => s.delete(id)), () => { const o = lsPages(); delete o[id]; lsWrite(o); }),
-  clear: () => safe(() => tx("readwrite", (s) => s.clear()), () => lsWrite({})),
+  /** Delete the active child's pages only. */
+  clear: async () => { for (const p of await pages.all()) await pages.del(p.id); },
 };
