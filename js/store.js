@@ -158,16 +158,19 @@ export const LEVEL_TEXT = { 0: "Not started", 1: "Not yet", 2: "Getting there", 
 export function unitRec(id) {
   return (state.units[id] ||= { sessions: [], best: null, confidence: null, last: null });
 }
-export function recordSession(id, s, t) {
+// A best score can carry a cap: warm-up-only sessions can't earn Level 4 (see adapt.js).
+const bestLevel = (b) => Math.min(level(b.s, b.t), b.cap ?? 4);
+export function recordSession(id, s, t, cap = 4) {
   const u = unitRec(id);
-  u.sessions.push({ d: today(), s, t });
-  if (!u.best || s / t >= u.best.s / u.best.t) u.best = { s, t };
+  u.sessions.push({ d: today(), s, t, ...(cap < 4 ? { cap } : {}) });
+  const b = { s, t, ...(cap < 4 ? { cap } : {}) };
+  if (!u.best || bestLevel(b) > bestLevel(u.best) || (bestLevel(b) === bestLevel(u.best) && s / t >= u.best.s / u.best.t)) u.best = b;
   u.last = today();
   save();
 }
 export function unitLevel(id) {
   const u = state.units[id];
-  return u && u.best ? level(u.best.s, u.best.t) : 0;
+  return u && u.best ? bestLevel(u.best) : 0;
 }
 
 function hash(s) {

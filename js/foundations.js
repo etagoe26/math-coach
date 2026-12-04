@@ -31,10 +31,12 @@ const cmp = (a, b) => (a > b ? "&gt;" : a < b ? "&lt;" : "=");
 // Each generator returns {q, a, strict?, steps?, traps?}.
 //   steps: hints for THIS question, revealed one at a time (the last one may show the answer).
 //   traps: common wrong answers [{v, msg}] so the coach can say what probably went wrong.
+// Every generator takes a tier: 1 = warm-up, 2 = core, 3 = challenge. T() picks a question type for it.
+const T = (tier, easy, core, challenge) => pick([easy, core, challenge][Math.min(Math.max(tier || 2, 1), 3) - 1]);
 const PLACES = ["ones", "tens", "hundreds", "thousands", "ten thousands", "hundred thousands", "millions"];
 const gen = {
-  f1() {
-    const t = R(0, 4);
+  f1(tier) {
+    const t = T(tier, [0, 1], [1, 2, 4], [2, 3, 4]);
     if (t === 0) {
       const len = R(5, 7);
       const ds = [R(1, 9), ...Array.from({ length: len - 1 }, () => R(0, 9))];
@@ -93,8 +95,8 @@ const gen = {
         `${(u / 1000).toFixed(3)} and ${(v / 1000).toFixed(3)}. Now compare digit by digit from the left.`,
         "The open side of &lt; or &gt; faces the bigger number."] };
   },
-  f2() {
-    const t = R(0, 3);
+  f2(tier) {
+    const t = T(tier, [0, 1], [1, 2], [2, 3]);
     if (t === 0) {
       const a = R(100, 9999), b = R(100, 9999);
       return { q: `${grp(a)} + ${grp(b)} =`, a: grp(a + b),
@@ -126,8 +128,9 @@ const gen = {
         `$${(have / 100).toFixed(2)} ${MINUS} $${(spend / 100).toFixed(2)}: line up the decimal points.`],
       traps: [{ v: (have + spend) / 100, msg: "You added. \"How much is <b>left</b>\" means take away: subtract what was spent." }] };
   },
-  f3() {
-    const a = R(2, 12), b = R(2, 12), t = R(0, 2);
+  f3(tier) {
+    const [lo, hi] = [[2, 6], [2, 10], [6, 12]][Math.min(Math.max(tier || 2, 1), 3) - 1];
+    const a = R(lo, hi), b = R(lo, hi), t = T(tier, [0], [0, 1, 2], [1, 2]);
     const trick = (x, y) => x === 9 || y === 9 ? `× 9 trick: ${x === 9 ? y : x} × 10 = ${(x === 9 ? y : x) * 10}, minus one ${x === 9 ? y : x} = ${x * y}.`
       : x === 5 || y === 5 ? `× 5 trick: half of × 10. ${x === 5 ? y : x} × 10 = ${(x === 5 ? y : x) * 10}, half is ${x * y}.`
       : `Split it: ${x} × ${y} = ${x} × ${y - 1} + ${x} = ${x * (y - 1)} + ${x} = ${x * y}.`;
@@ -138,8 +141,8 @@ const gen = {
     return { q: `${a * b} ÷ ${a} =`, a: String(b),
       steps: [`Division is multiplication backwards: ${a} × ? = ${a * b}.`, `Count up in ${a}s until you reach ${a * b}. How many jumps?`] };
   },
-  f4() {
-    const t = R(0, 3);
+  f4(tier) {
+    const t = T(tier, [1], [0, 2], [2, 3]);
     if (t === 0) {
       const a = R(12, 99), b = R(12, 99), bt = Math.floor(b / 10) * 10, bo = b % 10;
       return { q: `${a} × ${b} =`, a: grp(a * b),
@@ -166,8 +169,8 @@ const gen = {
         left ? "Nobody gets left behind! Those students need one more bus." : "Every bus is exactly full."],
       traps: left ? [{ v: full, msg: `${full} buses would leave ${left} students behind! Think about what the remainder means.` }] : [] };
   },
-  f5() {
-    const t = R(0, 3);
+  f5(tier) {
+    const t = T(tier, [3, 0], [0, 1, 2], [1, 2]);
     if (t === 0) {
       const n = pick([12, 16, 18, 20, 24, 28, 30, 36, 40, 42, 45, 48]);
       const fs = []; for (let i = 1; i <= n; i++) if (n % i === 0) fs.push(i);
@@ -196,8 +199,8 @@ const gen = {
       steps: ["Prime = exactly two factors (1 and itself). Composite = more than two.",
         `Try dividing ${n} by 2, 3, 5, 7...`, prime ? `Nothing divides ${n} evenly except 1 and ${n}.` : `${n} ÷ ${f} = ${n / f}, so ${f} is a factor.`] };
   },
-  f6() {
-    const t = R(0, 4);
+  f6(tier) {
+    const t = T(tier, [0, 1], [1, 2, 3], [3, 4]);
     const frac = () => { let n, d; do { d = R(2, 10); n = R(1, d - 1); } while (gcd(n, d) !== 1); return [n, d]; };
     if (t === 0) {
       const [n, d] = frac(), k = R(2, 6);
@@ -225,8 +228,8 @@ const gen = {
     return { q: `Write &lt;, &gt; or = : &nbsp; ${a}/${b} &nbsp;___&nbsp; ${c}/${d}`, a: cmp(a * d, c * b),
       steps: [`Give them a common denominator: ${b} × ${d} = ${b * d}.`, `${a}/${b} = ${a * d}/${b * d} &nbsp; and &nbsp; ${c}/${d} = ${c * b}/${b * d}.`, "Now compare the tops."] };
   },
-  f7() {
-    const t = R(0, 4);
+  f7(tier) {
+    const t = T(tier, [1, 2], [0, 3, 4], [0, 3]);
     if (t === 0) {
       const d = pick([2, 4, 5, 10, 20, 25]), n = R(1, d - 1), k = 100 / d;
       return { q: `Write ${n}/${d} as a decimal.`, a: dec(n / d, 4),
@@ -243,8 +246,8 @@ const gen = {
     return { q: `${dec(x / 10 ** places, places)} × ${m} =`, a: dec((x * m) / 10 ** places, places),
       steps: [`Ignore the decimal point first: ${x} × ${m} = ${x * m}.`, `${dec(x / 10 ** places, places)} has ${places} decimal place${places > 1 ? "s" : ""}, so the answer has ${places} too.`] };
   },
-  f8() {
-    const t = R(0, 3);
+  f8(tier) {
+    const t = T(tier, [0, 1], [1, 2], [2, 3]);
     if (t === 0) { const a = R(-20, 20), b = R(-20, 20); return { q: `Write &lt;, &gt; or = : &nbsp; ${int(a)} &nbsp;___&nbsp; ${int(b)}`, a: cmp(a, b), steps: ["Picture a number line (or a thermometer).", "The number further to the <b>right</b> is bigger. −2 is bigger than −9!"] }; }
     if (t === 1) {
       const a = R(-12, 12), b = R(-12, 12);
@@ -263,8 +266,8 @@ const gen = {
       steps: [`Picture a thermometer at ${int(s)}°C.`, `${up ? "Rises" : "Drops"} means move ${up ? "<b>up</b>" : "<b>down</b>"} ${d} degrees.`],
       traps: [{ v: up ? s - d : s + d, msg: `You moved the wrong way. "${up ? "Rises" : "Drops"}" means the temperature goes ${up ? "up" : "down"}.` }] };
   },
-  f9() {
-    const t = R(0, 4), a = R(2, 9), b = R(2, 9), c = R(2, 9);
+  f9(tier) {
+    const t = T(tier, [0, 1], [1, 2, 3], [2, 3, 4]), a = R(2, 9), b = R(2, 9), c = R(2, 9);
     if (t === 0) return { q: `${a} + ${b} × ${c} =`, a: String(a + b * c),
       steps: ["BEDMAS: multiply <b>before</b> you add.", `${b} × ${c} = ${b * c}.`, `Then ${a} + ${b * c}.`],
       traps: [{ v: (a + b) * c, msg: "You worked left to right. BEDMAS says <b>multiply first</b>, then add." }] };
@@ -288,8 +291,8 @@ const gen = {
       steps: [`x^2 means x × x = ${x} × ${x} = ${x * x}.`, `Then add ${b}.`],
       traps: x !== 2 ? [{ v: 2 * x + b, msg: `x^2 means x × x (${x} × ${x}), not x × 2.` }] : [] };
   },
-  f10() {
-    const t = R(0, 5);
+  f10(tier) {
+    const t = T(tier, [0, 1, 4], [2, 3, 5], [2, 3, 5]);
     if (t === 0) {
       const l = R(3, 20), w = R(2, 15);
       return { q: `A rectangle is ${l} cm long and ${w} cm wide. What is its <b>perimeter</b>?`, a: `${2 * (l + w)} cm`,
@@ -397,7 +400,7 @@ export const FOUNDATIONS = [
     example: ["Rectangle 8 cm by 5 cm: &nbsp;Perimeter = 8 + 5 + 8 + 5 = <b>26 cm</b>. &nbsp;Area = 8 × 5 = <b>40 cm^2</b>.",
       "350 cm = 350 ÷ 100 = <b>3.5 m</b>"],
     explain: { q: "What is the difference between perimeter and area? Give an example of when you'd use each.", a: "Perimeter is the distance around (in cm), like fencing for a garden. Area is the space inside (in cm²), like carpet for a floor." } },
-].map((u) => ({ ...u, id: `fu${u.num}`, grade: "F", gen: () => withoutClashes(gen[`f${u.num}`]()) }));
+].map((u) => ({ ...u, id: `fu${u.num}`, grade: "F", gen: (tier = 2) => withoutClashes(gen[`f${u.num}`](tier)) }));
 
 /** Drop any "common mistake" that happens to equal the right answer (like a 3 × 6 rectangle: area = perimeter). */
 function withoutClashes(g) {

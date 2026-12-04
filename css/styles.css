@@ -288,3 +288,11 @@ ol.steps { margin: 4px 0 0; padding-left: 1.3em; line-height: 1.6; }
 .kid-row .tag { font-size: .8rem; padding: 2px 8px; border-radius: 99px; background: #e8f1fb; color: var(--blue); }
 .switch-kid { display: inline-block; font-size: .9rem; margin: 2px 0 6px; }
 .grow { flex: 1; min-width: 180px; }
+
+/* Question levels: warm-up, core, challenge */
+.tier { display: inline-block; font-size: .78rem; font-weight: 700; padding: 1px 8px; border-radius: 99px; margin-left: 6px; letter-spacing: 0; text-transform: none; vertical-align: 1px; }
+.tier.t1 { background: #e7f6ec; color: #23784a; }
+.tier.t2 { background: #e8f1fb; color: #2f6db5; }
+.tier.t3 { background: #fff3d6; color: #9a6700; }
+.tier-msg { margin-top: 6px; font-weight: 600; }
+.cap-note { background: #fff8e6; border-radius: 10px; padding: 8px 12px; }
