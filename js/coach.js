@@ -1,6 +1,7 @@
 // Coach Owl: a friendly virtual teacher. No AI and nothing online: every message comes from
 // rules in this file, using only the progress already stored on this device.
 import { state, save, today, streak, unitLevel, openMistakes } from "./store.js";
+import { isDue } from "./adapt.js";
 
 export const OWL = "\u{1F989}";
 export const DAILY_GOAL = 10; // questions per day
@@ -112,6 +113,8 @@ export function nextStep({ path, title }) {
   const mist = openMistakes().length;
   if (!state.placement) return { href: "#/practice/placement", label: "Find my starting point", why: "20 quick questions so I can find the best place for you to start." };
   if (mist >= 5) return { href: "#/practice/mistakes", label: `Fix my mistakes (${mist})`, why: "Fixing mistakes is the fastest way to get better." };
+  const due = Object.values(state.units).filter((r) => isDue(r, today())).length;
+  if (due >= 2) return { href: "#/practice/daily", label: `Daily 10 with review (${due} units)`, why: "Time for a quick check on units you finished, so you keep what you learned." };
   const startIdx = Math.max(0, path.findIndex((u) => u.id === state.placement?.start));
   const target = path.slice(startIdx).find((u) => unitLevel(u.id) < 3) || path.find((u) => unitLevel(u.id) < 3);
   if (target) {

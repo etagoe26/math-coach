@@ -6,7 +6,7 @@ A tablet math app for a Grade 8 student. It covers the foundations first, then G
 
 - **Learning path**
   - Foundations F1–F10: place value, operations, times tables, factors, fractions, decimals and percents, negative numbers, order of operations, and measurement. These questions are generated fresh every time.
-  - Grade 8 Units 1–17, plus the Final Mixed Review.
+  - Grade 8 Units 1–17, plus the Final Mixed Review. Each Grade 8 unit also has a question maker (`js/gen8.js`), so practice is fresh every time; the workbook questions are still there under "Workbook questions instead".
   - A Grade 9 placeholder.
 - **Find my starting point**: 20 questions, 2 per Foundations unit. It recommends where to start.
 - **Coach Owl 🦉, a virtual teacher with no AI.** Every message comes from rules in `js/coach.js`, so nothing leaves the device.
@@ -15,6 +15,8 @@ A tablet math app for a Grade 8 student. It covers the foundations first, then G
   - **Fair marking**: short forms count ("bar", "scatter", "none", "same", "6 < x"), "About 207 m" accepts 207.24, and circle/cylinder answers accept the real π or rounding to 1 decimal. When the value is right but the form isn't (not simplified, not a mixed number, not scientific notation), Coach Owl says "Right amount! Now…" and lets her fix it with no wrong mark.
   - **Several children per tablet**: a "Who's practising?" picker, separate progress and notebook for each child, optional child PIN each, one parent PIN for all (`mathcoach.home` lists the children; the first child keeps the original `mathcoach.v1` key, so older data upgrades in place). Backups (version 2) hold every child; version 1 backups still restore into the current child.
   - **Data safety**: asks Chrome for persistent storage at start-up, records the last backup date, and reminds after 30 days.
+  - **Questions that adapt** (`js/adapt.js`): every unit's practice has three levels: 🌱 warm-up, 📘 core and ⭐ challenge. 2 right in a row on the first try moves up a level; 2 missed in a row moves down. A new unit starts at warm-up, and next time it starts where the last session ended. Level 4 needs 2 challenge questions right (Level 3 needs 2 core ones), so easy questions alone can't earn a top level.
+  - **Spaced review**: once a unit reaches Level 3 it comes back in the Daily 10 after 1 week, then 3 weeks, then 6 weeks. A missed review question brings it back in 3 days, and so does rating a unit 1 or 2 on "How well do I get it?". Home suggests "Daily 10 with review" when 2 or more units are due.
   - **Encouragement that reacts to her**: praise for 3, 5 and 10 right in a row; credit for fixing an answer on the second try; a calm "let's slow down" plan after 3 misses in a row.
   - **Motivation**: a daily goal of 10 questions with a progress ring, 12 badges, and a greeting on Home that always gives **one next step**.
 - **Practice**:
@@ -24,7 +26,7 @@ A tablet math app for a Grade 8 student. It covers the foundations first, then G
   - a ✏️ handwriting scratchpad
   - a symbol keypad (× ÷ √ ^ π ≤ ≥)
   - self-checked "explain" questions
-- **My Mistakes**: every missed question is saved until she gets it right. **Daily 10** mixes mistakes with units she has started.
+- **My Mistakes**: every missed question is saved until she gets it right. **Daily 10** mixes up to 3 mistakes, up to 3 review questions that are due, and questions from started units, picked more often from weak units and units she said she's unsure about, each at that unit's current level.
 - **Notebook**: Cornell notes (cue column, handwriting area, summary), blank pages and graph paper.
   - Works with finger or stylus. Once a stylus is used, fingers scroll instead of draw.
   - 5 pen colours, highlighter, eraser, undo.
@@ -74,7 +76,7 @@ After the first visit it works offline.
 
 ## Tests
 
-Open `tests.html` in the browser. It checks the answer checker against about 80 typed-answer cases, the mistake diagnosis, the hint steps for every question type, and every model answer. It also runs each Foundations generator 300 times and verifies that every generated answer is accepted.
+Open `tests.html` in the browser. It checks the answer checker against about 80 typed-answer cases, the mistake diagnosis, the hint steps for every question type, and every model answer. It also runs each Foundations generator 300 times and verifies that every generated answer is accepted, and runs every Foundations and Grade 8 question maker 150 times at each of the 3 levels (answers accepted, hint steps present, no broken text, no trap that equals the answer, no "tidy it" nudge on a model answer). It also tests the level-up/level-down rules, the level caps and the review schedule.
 
 ## Files
 
@@ -85,7 +87,9 @@ Open `tests.html` in the browser. It checks the answer checker against about 80 
 | `js/checker.js` | Answer matching (numbers, fractions, scientific notation, lists, coordinates, text) and mistake diagnosis |
 | `js/coach.js` | Coach Owl: messages, daily goal, badges, next step |
 | `js/hints8.js` | Step-by-step hints and common mistakes for every Grade 8 question. Kept apart from `content.js`, so re-exporting the workbook keeps them; if a workbook question changes, update its hint too (`tests.html` flags any that no longer match) |
-| `js/foundations.js` | Foundations lessons and question generators |
+| `js/foundations.js` | Foundations lessons and question generators (each takes a level: 1 warm-up, 2 core, 3 challenge) |
+| `js/gen8.js` | Grade 8 question makers, one per unit, at 3 levels, with hint steps and common mistakes |
+| `js/adapt.js` | Level up/down rules, level caps, spaced review dates and Daily 10 weighting |
 | `js/content.js` | Grade 8 units (generated) |
 | `js/ink.js` | Handwriting canvas and toolbar |
 | `js/notebook.js` | Notebook page editor |

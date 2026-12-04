@@ -1,8 +1,9 @@
 import { UNITS as G8, FINAL_REVIEW } from "./content.js";
 import { FOUNDATIONS } from "./foundations.js";
 import { hintsFor } from "./hints8.js";
+import { GEN8 } from "./gen8.js";
+import { TIER_LABEL, startTier, afterSession, afterConfidence, afterReview, isDue, unitWeight, weightedPick } from "./adapt.js";
 import { fmt, esc, STRAND_COLOR, shuffle } from "./format.js";
-import { isSelfCheck } from "./checker.js";
 import { runPractice } from "./practice.js";
 import { openEditor, newPage, PAGE_TYPES, SUBJECTS } from "./notebook.js";
 import { hasPin, verifyPin, clearPin, pinPad, createPinFlow } from "./lock.js";
@@ -51,6 +52,16 @@ function g8Items(u) {
   });
   return out;
 }
+// One fresh question for a unit at a tier (1 warm-up, 2 core, 3 challenge): Foundations and Grade 8 alike.
+function makeItem(u, tier = 2) {
+  const g = u.grade === "F" ? u.gen(tier) : GEN8[u.id](tier);
+  return { unitId: u.id, q: g.q, a: g.a, strict: g.strict, head: g.head, steps: g.steps, traps: g.traps, approx: PI_UNITS.has(u.id), self: false };
+}
+// The "explain your thinking" questions that end a unit's practice.
+const explainItems = (u) => (u.grade === "F"
+  ? [{ key: `${u.id}-explain`, unitId: u.id, q: u.explain.q, a: u.explain.a, self: true, head: "Think about it" }]
+  : g8Items(u).filter((it) => it.self && u.parts.some((p) => p.kind === "explain" && p.q === it.q)));
+const ADAPTIVE_COUNT = 10;
 function genItems(u, n) {
   const seen = new Set(), out = [];
   for (let tries = 0; out.length < n && tries < n * 20; tries++) {
@@ -71,20 +82,22 @@ const mistakeItems = () => openMistakes().map((m) => {
   return { ...m, key: m.key, steps: m.steps || h.steps || null, traps: m.traps || h.traps || null, approx: PI_UNITS.has(m.unitId) };
 });
 
+// Daily 10: up to 3 old mistakes, up to 3 review questions from finished units that are due, and the rest
+// from started units, weighted towards weak ones and ones she said she's unsure about. Each question is
+// at the level that unit is at for her now.
 function dailyItems() {
-  const out = shuffle(mistakeItems()).slice(0, 4);
+  const out = shuffle(mistakeItems()).slice(0, 3);
+  const due = shuffle(ALL.filter((u) => isDue(state.units[u.id], today()))).slice(0, 3);
+  for (const u of due) out.push({ ...makeItem(u, startTier(state.units[u.id])), review: true });
   const started = ALL.filter((u) => state.units[u.id]?.sessions.length);
-  const pool = started.length ? started : [lookup(state.placement?.start) || FOUNDATIONS[0]];
+  const pool = started.length ? started.map((u) => [u, unitWeight(state.units[u.id], unitLevel(u.id))])
+    : [[lookup(state.placement?.start) || FOUNDATIONS[0], 1]];
   for (let guard = 0; out.length < 10 && guard < 200; guard++) {
-    const u = pool[Math.floor(Math.random() * pool.length)];
-    if (u.grade === "F") out.push(...genItems(u, 1));
-    else {
-      const auto = g8Items(u).filter((it) => !isSelfCheck(it.a));
-      const it = auto[Math.floor(Math.random() * auto.length)];
-      if (it && !out.some((o) => o.key === it.key)) out.push(it);
-    }
+    const u = weightedPick(pool);
+    const it = makeItem(u, startTier(state.units[u.id]));
+    if (!out.some((o) => JSON.stringify(o.q) === JSON.stringify(it.q))) out.push(it);
   }
-  return out.slice(0, 10);
+  return shuffle(out.slice(0, 10));
 }
 const placementItems = () => FOUNDATIONS.flatMap((u) => genItems(u, 2));
 const finalItems = () => FINAL_REVIEW.map((r, i) => ({ key: `final-${i}`, unitId: `g8u${r.unit}`, q: r.q, a: r.a, head: `Grade 8 Unit ${r.unit}`, approx: PI_UNITS.has(`g8u${r.unit}`), ...hintsFor(`g8u${r.unit}`, r.q) }));
@@ -251,28 +264,40 @@ function viewUnit(id, tab = "learn") {
       if (!body.querySelector(".step-line[hidden]")) e.target.remove();
     });
   } else if (tab === "practice") {
-    const items = unitItems(u);
+    const n = ADAPTIVE_COUNT + explainItems(u).length, tier = startTier(rec);
+    const wb = u.grade === "F" ? [] : g8Items(u);
     body.innerHTML = `<div class="card center-text">
       <div class="big">✏️</div>
-      <h2>${items.length} questions</h2>
-      <p class="muted">${u.grade === "F" ? "New questions every time, so practise as often as you like." : "Use the scratchpad to show your work. Tap \u{1F4A1} Hint if you get stuck."}</p>
-      <button class="btn primary big-btn" id="startp">Start</button></div>`;
+      <h2>${n} questions</h2>
+      <p>Starting at <span class="tier t${tier}">${TIER_LABEL[tier]}</span></p>
+      <p class="muted">New questions every time. Get 2 right in a row and they get harder; if it's tricky, they get easier.
+        Use the scratchpad to show your work, and tap \u{1F4A1} Hint if you get stuck.</p>
+      <button class="btn primary big-btn" id="startp">Start</button>
+      ${wb.length ? `<p class="small"><button class="btn ghost small" id="startwb">\u{1F4D8} Workbook questions instead (${wb.length})</button></p>` : ""}</div>`;
     document.getElementById("startp").onclick = () => startUnitPractice(u, body);
+    document.getElementById("startwb")?.addEventListener("click", () => startUnitPractice(u, body, true));
   } else {
     openEditor(body, `unit-${id}`, { type: "cornell", subject: "Math", title: `${unitPath(u)}: ${u.title}` }).then((h) => { current = h; });
   }
 }
 
-function startUnitPractice(u, host) {
+function startUnitPractice(u, host, workbook = false) {
   current = runPractice(host, {
     title: `${unitPath(u)}: ${u.title}`,
-    items: unitItems(u),
+    items: workbook ? unitItems(u) : explainItems(u),
+    adaptive: workbook ? null : { tier: startTier(state.units[u.id]), count: ADAPTIVE_COUNT, make: (t) => makeItem(u, t) },
     unitLookup: lookup,
     exitHref: `#/u/${u.id}`,
     confidence: true,
-    onFinish: ({ score, total }) => recordSession(u.id, score, total),
-    onConfidence: (n) => { unitRec(u.id).confidence = n; save(); },
-    onAgain: () => startUnitPractice(u, host),
+    onFinish: ({ score, total, cap, endTier }) => {
+      recordSession(u.id, score, total, cap);
+      const rec = unitRec(u.id);
+      if (endTier) rec.tier = endTier;
+      afterSession(rec, unitLevel(u.id), today());
+      save();
+    },
+    onConfidence: (n) => { const rec = unitRec(u.id); rec.confidence = n; afterConfidence(rec, n, today()); save(); },
+    onAgain: () => startUnitPractice(u, host, workbook),
   });
 }
 
@@ -300,6 +325,10 @@ function viewPractice(kind) {
       onAgain: begin,
       onFinish: ({ score, total, results }) => {
         if (kind === "final") recordSession("final", score, total);
+        if (kind === "daily") {
+          for (const r of results) if (r.item.review) afterReview(unitRec(r.item.unitId), r.correct, today());
+          save();
+        }
         if (kind === "placement") placementDone(results, host);
       },
     });
@@ -502,6 +531,7 @@ function viewParentArea() {
     const lv = unitLevel(u.id);
     return `<tr><td>${unitLabel(u)}</td><td>${esc(u.title)}</td><td>${r?.best ? `${r.best.s}/${r.best.t}` : "–"}</td>
       <td><span class="lv l${lv}">${lv ? "L" + lv : ""}</span> ${lv ? LEVEL_TEXT[lv] : ""}</td><td>${r?.confidence ? LEVEL_TEXT[r.confidence] : "–"}</td>
+      <td>${r?.sessions.length ? TIER_LABEL[startTier(r)] : "–"}</td><td>${r?.review ? esc(r.review.due) : "–"}</td>
       <td>${r?.sessions.length || 0}</td><td>${esc(r?.last || "–")}</td></tr>`;
   }).join("");
   const tips = G8.map((u) => `<details><summary>${u.num}. ${esc(u.title)}</summary>${u.tips.map((t) => `<p>${fmt(t)}</p>`).join("")}</details>`).join("");
@@ -511,8 +541,10 @@ function viewParentArea() {
     <div class="card grown">
       <h3>Progress by unit</h3>
       <p class="muted">Levels follow the Ontario 1-4 scale (80%+ = Level 4). "Child said" is ${esc(state.name)}'s own confidence rating.
+        "Now at" is the question level practice starts from next time (warm-up, core or challenge): it goes up after 2 right in a row and down after 2 misses.
+        Level 4 needs challenge questions right. Finished units come back for review after 1, 3 and 6 weeks, or after 3 days if ${esc(state.name)} felt unsure.
         Mistakes still open: <b>${openMistakes().length}</b>. Days practised: <b>${state.days.length}</b>.</p>
-      <div class="table-wrap"><table class="prog"><tr><th>#</th><th>Unit</th><th>Best</th><th>Level</th><th>Child said</th><th>Sessions</th><th>Last</th></tr>${rows}</table></div>
+      <div class="table-wrap"><table class="prog"><tr><th>#</th><th>Unit</th><th>Best</th><th>Level</th><th>Child said</th><th>Now at</th><th>Review due</th><th>Sessions</th><th>Last</th></tr>${rows}</table></div>
       ${state.placement ? `<p>Starting-point check (${esc(state.placement.d)}): recommended start <b>${esc(unitPath(lookup(state.placement.start)))}</b>.</p>` : ""}
     </div>
     <details class="card grown"><summary><b>\u{1F4A1} Teaching tips by Grade 8 unit</b></summary>${tips}</details>
