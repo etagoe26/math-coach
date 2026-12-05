@@ -7,6 +7,7 @@ import { fmt, esc, STRAND_COLOR, shuffle } from "./format.js";
 import { runPractice } from "./practice.js";
 import { openEditor, newPage, PAGE_TYPES, SUBJECTS } from "./notebook.js";
 import { hasPin, verifyPin, clearPin, pinPad, createPinFlow } from "./lock.js";
+import { installCard, autoOffer } from "./install.js";
 import { OWL, greeting, nextStep, goalRing, badgeShelf, checkBadges, badgeToast, todayCount, DAILY_GOAL, BADGES } from "./coach.js";
 import {
   state, save, saveNow, streak, unitRec, recordSession, unitLevel, openMistakes, LEVEL_TEXT, pages,
@@ -571,6 +572,7 @@ function viewParentArea() {
           : `<button class="btn primary" id="setChild">Turn on child PIN</button>`}</span></div>
       <p class="muted small">PINs are stored scrambled (hashed) on this tablet only. If the parent PIN is forgotten, the only way back in is to clear Math Coach's data in Chrome's site settings, which also erases progress. Keep a backup!</p>
     </div>
+    ${installCard("Math Coach")}
     <div class="card">
       <h3>Backup</h3>
       <p class="muted">All data lives only on this tablet. Save a backup now and then, especially before clearing browser data. A backup keeps the same PINs.</p>
@@ -704,6 +706,7 @@ function routeInner() {
 }
 window.addEventListener("hashchange", route);
 route();
+autoOffer("Math Coach", "mathcoach"); // pops up "Put Math Coach on the home screen" when opened in the browser
 window.__mcReady = true; // the start-up safety net in index.html can stand down
 
 // Ask Chrome to keep this app's data even when the tablet is low on space: progress lives only here.
