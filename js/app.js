@@ -4,6 +4,8 @@ import { hintsFor } from "./hints8.js";
 import { GEN8 } from "./gen8.js";
 import { TIER_LABEL, startTier, afterSession, afterConfidence, afterReview, isDue, unitWeight, weightedPick } from "./adapt.js";
 import { fmt, esc, STRAND_COLOR, shuffle } from "./format.js";
+import { plain } from "./checker.js";
+import { COUNTS, buildTest, spreadTopics, groupLog, dayList, quickRange, MODE_LABEL } from "./quiz.js";
 import { runPractice } from "./practice.js";
 import { openEditor, newPage, PAGE_TYPES, SUBJECTS } from "./notebook.js";
 import { hasPin, verifyPin, clearPin, pinPad, createPinFlow } from "./lock.js";
@@ -11,7 +13,7 @@ import { installCard, autoOffer } from "./install.js";
 import { OWL, greeting, nextStep, goalRing, badgeShelf, checkBadges, badgeToast, todayCount, DAILY_GOAL, BADGES } from "./coach.js";
 import {
   state, save, saveNow, streak, unitRec, recordSession, unitLevel, openMistakes, LEVEL_TEXT, pages,
-  today, home, kids, activeKid, switchKid, addKid, removeKid, exportAll, importAll, resetAll,
+  today, home, kids, activeKid, switchKid, addKid, removeKid, exportAll, importAll, resetAll, kidState, log,
 } from "./store.js";
 
 const ALL = [...FOUNDATIONS, ...G8];
@@ -285,6 +287,7 @@ function viewUnit(id, tab = "learn") {
 function startUnitPractice(u, host, workbook = false) {
   current = runPractice(host, {
     title: `${unitPath(u)}: ${u.title}`,
+    session: { kind: workbook ? "workbook" : "unit", mode: "practice" },
     items: workbook ? unitItems(u) : explainItems(u),
     adaptive: workbook ? null : { tier: startTier(state.units[u.id]), count: ADAPTIVE_COUNT, make: (t) => makeItem(u, t) },
     unitLookup: lookup,
@@ -322,7 +325,7 @@ function viewPractice(kind) {
   const begin = () => {
     current = runPractice(host, {
       title: cfg.title, items: kind === "daily" || kind === "placement" ? cfg.items() : items, unitLookup: lookup,
-      exitHref: cfg.exit, oneTry: cfg.oneTry,
+      exitHref: cfg.exit, oneTry: cfg.oneTry, session: { kind, mode: "practice" },
       onAgain: begin,
       onFinish: ({ score, total, results }) => {
         if (kind === "final") recordSession("final", score, total);
@@ -358,6 +361,114 @@ function placementDone(results, host) {
       <a class="btn primary" href="#/u/${start}">Go to ${esc(unitLabel(su))} →</a></div>`);
 }
 
+// ------------------------------------------------------------------ Test myself
+// She picks topics, how many questions (multiples of 20) and a mode. Learning mode: hints, instant marking,
+// a second try, and questions that get harder or easier. Test mode: no hints, no marks until the end, then a
+// full review. Every topic's question maker can make well over 40 different questions (tests.html checks it).
+const pick = { mode: "test", n: 20, topics: [] }; // remembered while the app is open
+const KIND_LABEL = { unit: "Unit practice", workbook: "Workbook questions", daily: "Daily 10", mistakes: "My Mistakes",
+  final: "Grade 8 Final Mixed Review", placement: "Starting-point check", topics: "Test myself" };
+const topicGroups = () => {
+  const g = [["Foundations", FOUNDATIONS]];
+  for (const u of G8) {
+    const name = `Grade 8 · ${u.strand}`, row = g.find((x) => x[0] === name);
+    row ? row[1].push(u) : g.push([name, [u]]);
+  }
+  return g;
+};
+
+function viewTest() {
+  setNav("test");
+  const recent = (state.tests || []).slice(-8).reverse();
+  setView(`<h1 class="page-title">\u{1F4DD} Test myself</h1>
+    <div class="card test-setup">
+      <div class="eyebrow">1. How do you want to work?</div>
+      <div class="seg" id="t-mode">
+        <button data-mode="learning"><b>\u{1F4A1} Learning mode</b><small>Hints, instant marking and a second try. Questions get harder as you get them right.</small></button>
+        <button data-mode="test"><b>\u{1F4DD} Test mode</b><small>Like a real test: no hints, no marks until the end. Then check every answer.</small></button>
+      </div>
+      <div class="eyebrow">2. How many questions?</div>
+      <div class="seg count" id="t-count">${COUNTS.map((n) => `<button data-n="${n}">${n}</button>`).join("")}</div>
+      <div class="eyebrow">3. Pick your topics</div>
+      <div class="row wrap"><button class="btn ghost small" id="t-none">Clear all</button></div>
+      ${topicGroups().map(([name, us], gi) => `<fieldset class="topic-group">
+        <legend><label><input type="checkbox" data-group="${gi}"> <b>${esc(name)}</b></label></legend>
+        ${us.map((u) => `<label class="topic"><input type="checkbox" value="${u.id}" data-g="${gi}"> ${esc(unitLabel(u))}. ${esc(u.title)}</label>`).join("")}
+      </fieldset>`).join("")}
+      <p id="t-sum" class="muted" aria-live="polite"></p>
+      <button class="btn primary big-btn" id="t-go">Start</button>
+    </div>
+    ${recent.length ? `<div class="card"><div class="eyebrow">My recent tests</div><ul class="plain-list">${recent.map((t) =>
+      `<li>${esc(t.d)} · ${MODE_LABEL[t.mode]} · <b>${t.s}/${t.n}</b> (${Math.round((t.s / t.n) * 100)}%) · ${t.mins} min ·
+        <span class="muted">${t.topics.map((id) => esc(lookup(id) ? unitLabel(lookup(id)) : id)).join(", ")}</span></li>`).join("")}</ul></div>` : ""}`,
+  "Test myself - Math Coach");
+  const box = main.querySelector(".test-setup");
+  const boxes = () => [...box.querySelectorAll("input[value]")];
+  const sync = () => {
+    box.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("on", b.dataset.mode === pick.mode));
+    box.querySelectorAll("[data-n]").forEach((b) => b.classList.toggle("on", +b.dataset.n === pick.n));
+    boxes().forEach((c) => { c.checked = pick.topics.includes(c.value); });
+    box.querySelectorAll("[data-group]").forEach((g) => {
+      const mine = boxes().filter((c) => c.dataset.g === g.dataset.group);
+      g.checked = mine.every((c) => c.checked);
+      g.indeterminate = !g.checked && mine.some((c) => c.checked);
+    });
+    const k = pick.topics.length;
+    document.getElementById("t-sum").innerHTML = k
+      ? `<b>${pick.n} questions</b> from ${k} topic${k === 1 ? "" : "s"}${k > 1 ? `, about ${Math.round(pick.n / k)} each` : ""}, mixed up in random order.
+         Allow about ${pick.n} minutes. You can stop any time with ✕ Exit.`
+      : "Tick at least one topic.";
+    document.getElementById("t-go").disabled = !k;
+  };
+  box.addEventListener("click", (e) => {
+    const m = e.target.closest("[data-mode]"), n = e.target.closest("[data-n]");
+    if (m) pick.mode = m.dataset.mode;
+    if (n) pick.n = +n.dataset.n;
+    if (e.target.id === "t-none") pick.topics = [];
+    if (m || n || e.target.id === "t-none") sync();
+  });
+  box.addEventListener("change", (e) => {
+    const c = e.target;
+    if (c.dataset.group !== undefined) {
+      const ids = boxes().filter((x) => x.dataset.g === c.dataset.group).map((x) => x.value);
+      pick.topics = c.checked ? [...new Set([...pick.topics, ...ids])] : pick.topics.filter((id) => !ids.includes(id));
+    } else if (c.value) pick.topics = c.checked ? [...pick.topics, c.value] : pick.topics.filter((id) => id !== c.value);
+    sync();
+  });
+  document.getElementById("t-go").onclick = () => { location.hash = "#/test/go"; };
+  sync();
+}
+
+function startTopicSession() {
+  const ids = ALL.map((u) => u.id).filter((id) => pick.topics.includes(id)), n = pick.n, mode = pick.mode;
+  if (!ids.length) { location.replace("#/test"); return; }
+  setNav("test");
+  setView(`<div id="pr"></div>`, "Test myself - Math Coach");
+  const host = document.getElementById("pr");
+  const names = ids.length === 1 ? `${unitPath(lookup(ids[0]))}: ${lookup(ids[0]).title}` : `${ids.length} topics`;
+  const common = {
+    unitLookup: lookup, exitHref: "#/test", showTopic: ids.length > 1, session: { kind: "topics", mode },
+    onAgain: startTopicSession,
+    onFinish: ({ score, total, mins }) => {
+      (state.tests ||= []).push({ d: today(), mode, n: total, s: score, topics: ids, mins });
+      state.tests = state.tests.slice(-50);
+      save();
+    },
+  };
+  if (mode === "test") {
+    current = runPractice(host, { ...common, title: `Test · ${names}`, test: true,
+      items: buildTest(ids, n, (id, t) => makeItem(lookup(id), t)) });
+  } else {
+    // Learning mode: the topics take turns in random order; the level moves with her answers.
+    const queue = spreadTopics(ids, n);
+    let k = 0;
+    const tiers = ids.map((id) => startTier(state.units[id]));
+    current = runPractice(host, { ...common, title: `Learning · ${names}`, items: [],
+      adaptive: { tier: Math.round(tiers.reduce((a, b) => a + b, 0) / tiers.length), count: n,
+        make: (t) => makeItem(lookup(queue[k++ % queue.length]), t) } });
+  }
+}
+
 function viewReview() {
   setNav("review");
   const m = openMistakes().length;
@@ -366,6 +477,7 @@ function viewReview() {
     <div class="quick">
       <a class="qcard-link" href="#/practice/daily"><span class="ic">⚡</span><b>Daily 10</b><small>Mixed practice from units you've started, plus your mistakes</small></a>
       <a class="qcard-link" href="#/practice/mistakes"><span class="ic">\u{1F501}</span><b>My Mistakes (${m})</b><small>Up to 15 questions you missed. Get them right to clear them.</small></a>
+      <a class="qcard-link accent" href="#/test"><span class="ic">\u{1F4DD}</span><b>Test myself</b><small>Pick topics and 20 to 100 questions, in test or learning mode</small></a>
       <a class="qcard-link" href="#/practice/final"><span class="ic">⭐</span><b>Grade 8 Final Mixed Review</b><small>22 questions from all units${fin ? ` · best ${fin.s}/${fin.t}` : ""}</small></a>
       <a class="qcard-link" href="#/practice/placement"><span class="ic">\u{1F9ED}</span><b>Find my starting point</b><small>${state.placement ? `Last done ${esc(state.placement.d)}` : "20 questions to place you on the path"}</small></a>
     </div>`, "Review - Math Coach");
@@ -526,6 +638,123 @@ function viewParent() {
   viewParentArea();
 }
 
+// ------------------------------------------------------------------ Grown-ups: search progress
+// Pick a child (or all), a date or date range, and optionally a topic: every session, question and answer.
+// Detailed answers exist from home.logSince; before that only each unit session's date and score were saved.
+const niceDay = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+const clock = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const qText = (q) => (typeof q === "string" ? plain(q) : q?.code ? "(code question)" : plain(JSON.stringify(q)));
+const sessionName = (s) => {
+  const topics = [...new Set(s.items.map((e) => e.unitId).filter(Boolean))].map((id) => lookup(id)).filter(Boolean);
+  if (s.kind === "unit" || s.kind === "workbook") return s.title || KIND_LABEL[s.kind];
+  if (s.kind === "topics") return `${KIND_LABEL.topics} (${MODE_LABEL[s.mode]}): ${topics.map((u) => `${unitLabel(u)} ${u.title}`).join(", ")}`;
+  return KIND_LABEL[s.kind] || s.title || "Practice";
+};
+function searchCard() {
+  const [f, t] = quickRange("week", today());
+  return `<div class="card grown" id="search">
+    <h3>\u{1F50D} Search progress</h3>
+    <p class="muted small">See exactly what was practised on a day or between two dates: every session, question and answer.
+      Answers are kept from <b>${esc(niceDay(home.logSince))}</b>; for earlier days only each unit's score was saved.</p>
+    <div class="search-grid">
+      <label class="field">Child <select id="s-kid">${kids().length > 1 ? `<option value="*">All children</option>` : ""}
+        ${kids().map((k) => `<option value="${esc(k.id)}" ${k.id === home.active ? "selected" : ""}>${esc(k.name || "New child")}</option>`).join("")}</select></label>
+      <label class="field">From <input type="date" id="s-from" value="${f}" max="${today()}"></label>
+      <label class="field">To <input type="date" id="s-to" value="${t}" max="${today()}"></label>
+      <label class="field">Topic <select id="s-topic"><option value="">Any topic</option>
+        ${ALL.map((u) => `<option value="${u.id}">${esc(unitLabel(u))}. ${esc(u.title)}</option>`).join("")}</select></label>
+      <label class="field">Show <select id="s-show"><option value="">Everything</option><option value="miss">Only mistakes</option></select></label>
+    </div>
+    <div class="row wrap">
+      <button class="btn ghost small" data-q="today">Today</button><button class="btn ghost small" data-q="week">This week</button>
+      <button class="btn ghost small" data-q="month">This month</button><button class="btn ghost small" data-q="30">Last 30 days</button>
+      <button class="btn primary" id="s-go">\u{1F50D} Search</button>
+    </div>
+    <div id="s-out" aria-live="polite"></div>
+  </div>`;
+}
+
+async function runSearch() {
+  const out = document.getElementById("s-out");
+  const kidSel = document.getElementById("s-kid").value, unitId = document.getElementById("s-topic").value;
+  const mistakesOnly = document.getElementById("s-show").value === "miss";
+  let from = document.getElementById("s-from").value || today(), to = document.getElementById("s-to").value || today();
+  if (from > to) [from, to] = [to, from];
+  const who = kidSel === "*" ? kids() : kids().filter((k) => k.id === kidSel);
+  const name = Object.fromEntries(kids().map((k) => [k.id, k.name || "New child"]));
+  out.innerHTML = `<p class="muted">Searching…</p>`;
+  let entries = [];
+  for (const k of who) entries = entries.concat(await log.range(k.id, from, to).catch(() => []));
+  const days = groupLog(entries, { unitId, mistakesOnly });
+  const byDay = Object.fromEntries(days.map((x) => [x.d, x.sessions]));
+  // Before the log started: unit scores only.
+  const old = {};
+  if (from < home.logSince) {
+    for (const k of who) {
+      for (const [id, rec] of Object.entries(kidState(k.id).units || {})) {
+        if (unitId && id !== unitId) continue;
+        for (const s of rec.sessions || []) if (s.d >= from && s.d <= to && s.d < home.logSince) (old[s.d] ||= []).push({ kid: k.id, id, ...s });
+      }
+    }
+  }
+  const list = dayList(from, to), showEmpty = list.length <= 31;
+  const share = [];
+  let html = "", found = 0;
+  for (const d of list) {
+    const ss = byDay[d] || [], ol = old[d] || [];
+    if (!ss.length && !ol.length) {
+      if (showEmpty) html += `<div class="s-day empty"><h4>${esc(niceDay(d))}</h4><p class="muted small">No practice${who.length > 1 ? " by anyone" : ""}${unitId || mistakesOnly ? " matching this search" : ""}.</p></div>`;
+      continue;
+    }
+    found++;
+    const qs = ss.flatMap((s) => s.items), right = qs.filter((e) => e.correct).length;
+    share.push(`${niceDay(d)}`);
+    html += `<div class="s-day"><h4>${esc(niceDay(d))}${qs.length ? ` · ${ss.length} session${ss.length === 1 ? "" : "s"} · ${qs.length} question${qs.length === 1 ? "" : "s"}, ${right} right` : ""}</h4>`;
+    for (const s of ss) {
+      const r = s.items.filter((e) => e.correct).length, mins = Math.max(1, Math.round((s.end - s.t0) / 60000));
+      share.push(`  ${name[s.kid]}: ${sessionName(s)} · ${r}/${s.items.length} right · ${mins} min`);
+      for (const e of s.items) if (!e.correct) share.push(`    ✗ ${qText(e.q)} → ${e.given ? plain(e.given) : "skipped"} (answer ${plain(String(e.a))})`);
+      html += `<details class="s-sess"><summary><b>${esc(name[s.kid])}</b> · ${esc(sessionName(s))} · <b>${r}/${s.items.length}</b> right · ${mins} min · ${esc(clock(s.t0))}</summary>
+        <ol class="s-qs">${s.items.map((e) => `<li class="${e.correct ? "ok" : "no"}">
+          ${e.head ? `<div class="muted small">${fmt(e.head)}</div>` : ""}<div>${fmt(e.q)}</div>
+          <div>${e.correct ? "✅" : "❌"} Answer given: <b>${e.given ? esc(e.given) : e.why === "Skipped" ? "(skipped)" : "(blank)"}</b>
+            ${e.tries?.length > 1 ? `<span class="muted"> (first try: ${esc(e.tries[0] || "blank")})</span>` : ""}
+            ${e.correct ? "" : ` · Correct answer: <b>${fmt(e.a)}</b>`}
+            ${e.tier ? ` <span class="tier t${e.tier}">${TIER_LABEL[e.tier]}</span>` : ""}${e.override ? ` <span class="muted small">(marked right by ${esc(name[s.kid])}: typed differently)</span>` : ""}</div>
+          ${!e.correct && e.why && e.why !== "Skipped" ? `<div class="muted small">\u{1F50E} ${e.why}</div>` : ""}
+          ${s.kind !== "unit" && s.kind !== "workbook" && e.unitId && lookup(e.unitId) ? `<div class="muted small">${esc(unitPath(lookup(e.unitId)))}: ${esc(lookup(e.unitId).title)}</div>` : ""}
+        </li>`).join("")}</ol></details>`;
+    }
+    for (const o of ol) {
+      const u = lookup(o.id);
+      const label = u ? `${unitPath(u)}: ${u.title}` : o.id === "final" ? KIND_LABEL.final : o.id;
+      share.push(`  ${name[o.kid]}: ${label} · ${o.s}/${o.t} right`);
+      html += `<div class="s-old"><b>${esc(name[o.kid])}</b> · ${esc(label)} · <b>${o.s}/${o.t}</b> right <span class="muted small">(score only: from before answers were kept)</span></div>`;
+    }
+    html += `</div>`;
+  }
+  out.innerHTML = found
+    ? `<div class="row wrap between"><p><b>${found} day${found === 1 ? "" : "s"} with practice</b> from ${esc(niceDay(from))} to ${esc(niceDay(to))}. Tap a session to see every question.</p>
+        <button class="btn ghost small" id="s-share">\u{1F4E4} Share this summary</button></div>${html}`
+    : `<p class="muted">Nothing found from ${esc(niceDay(from))} to ${esc(niceDay(to))}${unitId || mistakesOnly ? " for this search" : ""}.</p>${showEmpty ? "" : ""}`;
+  document.getElementById("s-share")?.addEventListener("click", async () => {
+    const text = `Math Coach practice, ${niceDay(from)} to ${niceDay(to)}\n${share.join("\n")}`;
+    try {
+      if (navigator.share) await navigator.share({ title: "Math Coach practice", text });
+      else { await navigator.clipboard.writeText(text); alert("Copied. Paste it into a message or email."); }
+    } catch { /* closed the share box */ }
+  });
+}
+function wireSearch() {
+  const card = document.getElementById("search");
+  card.addEventListener("click", (e) => {
+    const q = e.target.closest("[data-q]");
+    if (q) { const [f, t] = quickRange(q.dataset.q, today()); card.querySelector("#s-from").value = f; card.querySelector("#s-to").value = t; runSearch(); }
+    if (e.target.closest("#s-go")) runSearch();
+  });
+  runSearch();
+}
+
 function viewParentArea() {
   const rows = ALL.map((u) => {
     const r = state.units[u.id];
@@ -539,6 +768,7 @@ function viewParentArea() {
   const childOn = hasPin("child");
   setView(`<div class="row between"><h1 class="page-title">\u{1F510} Grown-ups area</h1>
       <a class="btn ghost small" href="#/me" id="lockbtn">\u{1F512} Lock &amp; exit</a></div>
+    ${searchCard()}
     <div class="card grown">
       <h3>Progress by unit</h3>
       <p class="muted">Levels follow the Ontario 1-4 scale (80%+ = Level 4). "Child said" is ${esc(state.name)}'s own confidence rating.
@@ -588,6 +818,7 @@ function viewParentArea() {
         <label class="btn ghost">⬆️ Restore from backup<input type="file" id="imp" accept="application/json" hidden></label>
         <button class="btn danger ghost" id="reset">Reset everything</button></div>
     </div>`, "Grown-ups - Math Coach");
+  wireSearch();
   document.getElementById("lockbtn").onclick = (e) => {
     parentUnlocked = false;
     // Several children: hand the tablet back through "Who's practising?" so nobody lands in the wrong profile.
@@ -698,6 +929,7 @@ function routeInner() {
   if (a === "u") return viewUnit(b, c);
   if (a === "practice") return viewPractice(b);
   if (a === "review") return viewReview();
+  if (a === "test") return b === "go" ? startTopicSession() : viewTest();
   if (a === "notebook") return viewNotebook();
   if (a === "note") return viewNote(b);
   if (a === "tools") return viewTools();

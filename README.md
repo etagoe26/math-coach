@@ -27,6 +27,11 @@ A tablet math app for a Grade 8 student. It covers the foundations first, then G
   - a symbol keypad (× ÷ √ ^ π ≤ ≥)
   - self-checked "explain" questions
 - **My Mistakes**: every missed question is saved until she gets it right. **Daily 10** mixes up to 3 mistakes, up to 3 review questions that are due, and questions from started units, picked more often from weak units and units she said she's unsure about, each at that unit's current level.
+- **📝 Test myself** (its own tab): she picks one or more topics, 20 to 100 questions (in steps of 20), and a mode.
+  - **Learning mode**: hints, instant marking, a second try, and questions that get harder or easier with her answers.
+  - **Test mode**: no hints and no marks until the end, a mix of warm-up, core and challenge questions, a Skip button,
+    then a score, time, a score per topic, and every question with her answer, the right answer and how to solve it.
+  - Topics take turns in random order with no repeats. Every topic's question maker makes far more than 40 different questions (`tests.html` checks at least 40). Missed questions go to My Mistakes; recent tests are listed on the tab.
 - **Notebook**: Cornell notes (cue column, handwriting area, summary), blank pages and graph paper.
   - Works with finger or stylus. Once a stylus is used, fingers scroll instead of draw.
   - 5 pen colours, highlighter, eraser, undo.
@@ -37,6 +42,7 @@ A tablet math app for a Grade 8 student. It covers the foundations first, then G
   - An optional **child PIN** locks the app when it opens and after 10 minutes in the background. The parent PIN also unlocks it.
   - After 5 wrong tries, the keypad locks for 30 seconds.
 - **Me → Grown-ups area** (parent PIN):
+  - **🔍 Search progress**: pick a child (or all children), a date or date range (or Today / This week / This month / Last 30 days), a topic, and "only mistakes". It shows every session that day (what it was, the mode, score, time) and, tapped open, every question with the answer given, the first try, the right answer and Coach Owl's note. Days with no practice are listed too. A Share button sends a plain-text summary. Answers are kept from the day v14 is first opened (`js/store.js` activity log, in IndexedDB, included in backups); earlier days show each unit session's score only.
   - progress by unit on the Ontario 1–4 levels, plus her own confidence ratings
   - teaching tips for each Grade 8 unit
   - her name, and PIN settings
@@ -89,6 +95,8 @@ Open `tests.html` in the browser. It checks the answer checker against about 80 
 | `js/hints8.js` | Step-by-step hints and common mistakes for every Grade 8 question. Kept apart from `content.js`, so re-exporting the workbook keeps them; if a workbook question changes, update its hint too (`tests.html` flags any that no longer match) |
 | `js/foundations.js` | Foundations lessons and question generators (each takes a level: 1 warm-up, 2 core, 3 challenge) |
 | `js/gen8.js` | Grade 8 question makers, one per unit, at 3 levels, with hint steps and common mistakes |
+| `js/quiz.js` | Test myself (topic spread, level mix, no repeats) and the Grown-ups search (grouping by day and session, date ranges) |
+| `js/install.js` | "Put Math Coach on the home screen" banner and card |
 | `js/adapt.js` | Level up/down rules, level caps, spaced review dates and Daily 10 weighting |
 | `js/content.js` | Grade 8 units (generated) |
 | `js/ink.js` | Handwriting canvas and toolbar |
