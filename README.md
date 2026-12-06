@@ -41,7 +41,7 @@ A tablet math app for a Grade 8 student. It covers the foundations first, then G
   - The **parent PIN** is set at first launch and guards the Grown-ups area. The area re-locks on leaving it or when the app goes to the background.
   - An optional **child PIN** locks the app when it opens and after 10 minutes in the background. The parent PIN also unlocks it.
   - After 5 wrong tries, the keypad locks for 30 seconds.
-- **Me → Grown-ups area** (parent PIN):
+- **📊 Progress → Grown-ups area** (parent PIN):
   - **🔍 Search progress**: pick a child (or all children), a date or date range (or Today / This week / This month / Last 30 days), a topic, and "only mistakes". It shows every session that day (what it was, the mode, score, time) and, tapped open, every question with the answer given, the first try, the right answer and Coach Owl's note. Days with no practice are listed too. A Share button sends a plain-text summary. Answers are kept from the day v14 is first opened (`js/store.js` activity log, in IndexedDB, included in backups); earlier days show each unit session's score only.
   - progress by unit on the Ontario 1–4 levels, plus her own confidence ratings
   - teaching tips for each Grade 8 unit
