@@ -316,6 +316,13 @@ log(badTrap === 0, `no common-mistake trap matches a correct answer (${badTrap} 
   const T = Q.buildTest(g8, 60, (id, t) => ({ unitId: id, ...GEN8[id](t) }));
   log(T.length === 60 && new Set(T.map((x) => JSON.stringify(x.q))).size === 60 && T.every((x) => x.tier), "a 60-question test over 3 topics has no repeats and every question has a level");
   log(T.every((x) => check(plain(x.a), x.a, typeof x.q === "string" ? x.q : "", { strict: x.strict, approx: true })), "every test answer is accepted by the checker");
+  // the longest test (100 questions) on a single topic must still have no repeats
+  const mk = Object.fromEntries(makers.map(([name, f, id]) => [id, f]));
+  const reps = makers.map(([name, , id]) => {
+    const t = Q.buildTest([id], 100, (u, tier) => ({ unitId: u, ...mk[u](tier) }));
+    return [name, 100 - new Set(t.map((x) => JSON.stringify(x.q))).size];
+  }).filter(([, r]) => r > 0);
+  log(reps.length === 0, `100-question test on one topic, no repeats${reps.length ? `: repeats in ${reps.map(([n, r]) => `${n} (${r})`).join(", ")}` : ""}`);
   const E = (id, sid, d, ts, unitId, correct) => ({ id: `${sid}:${id}`, sid, kid: "p1", d, ts, t0: 1000, kind: "unit", mode: "practice", unitId, correct });
   const G = Q.groupLog([E(1, "s1", "2026-12-05", 5, "F1", true), E(0, "s1", "2026-12-05", 4, "F1", false), E(0, "s2", "2026-12-06", 9, "F2", true)]);
   log(G.length === 2 && G[0].d === "2026-12-06" && G[1].sessions[0].items[0].id === "s1:0", "search: grouped by day (newest first), questions in order");

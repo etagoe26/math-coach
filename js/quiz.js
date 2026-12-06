@@ -36,10 +36,13 @@ export function tierMix(n, rnd = Math.random) {
 export function buildTest(ids, n, make, rnd = Math.random) {
   const topics = spreadTopics(ids, n, rnd), tiers = tierMix(n, rnd), seen = new Set(), out = [];
   topics.forEach((id, k) => {
-    let it;
-    for (let g = 0; g < 30; g++) { it = make(id, tiers[k]); if (!seen.has(JSON.stringify(it.q))) break; }
+    // A topic can run out of new questions at one level in a long test: then try the other levels.
+    let it, tier;
+    search: for (const t of [tiers[k], 2, 3, 1]) {
+      for (let g = 0; g < 25; g++) { it = make(id, t); tier = t; if (!seen.has(JSON.stringify(it.q))) break search; }
+    }
     seen.add(JSON.stringify(it.q));
-    out.push({ ...it, tier: tiers[k] });
+    out.push({ ...it, tier });
   });
   return out;
 }
