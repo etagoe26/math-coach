@@ -4,7 +4,8 @@ import { check, isSelfCheck, plain, diagnose, formNudge } from "./checker.js";
 import { fmt, esc } from "./format.js";
 import { FIGURES } from "./figures.js";
 import { InkCanvas, inkToolbar } from "./ink.js";
-import { markDay, recordMistake, fixMistake, level, LEVEL_TEXT } from "./store.js";
+import { markDay, recordMistake, fixMistake, level, LEVEL_TEXT, home, today, log } from "./store.js";
+import { byTopic, minutes } from "./quiz.js";
 import { ladder, tierMessage, levelCap, capNote, TIER_LABEL } from "./adapt.js";
 import { OWL, say, runMessage, doneMessage, recordAnswer, badgeToast, goalRing, todayCount, DAILY_GOAL } from "./coach.js";
 
@@ -14,7 +15,10 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 /**
  * opts: { title, items, unitLookup(id) -> {key, example, title}, oneTry?, onFinish(result), exitHref,
  *         confidence? (ask 1-4 at the end),
- *         adaptive? { tier, count, make(tier) -> item } }
+ *         adaptive? { tier, count, make(tier) -> item },
+ *         session? { kind, mode } (labels for the activity log: kind = unit, workbook, daily, mistakes, final, placement, topics;
+ *                   mode = practice, learning or test),
+ *         test? (test mode: no hints and no marks until the end, then a full review), showTopic? (unit name on each question) }
  * With `adaptive`, the first `count` questions are made one at a time at the current tier (harder after a run
  * of right answers, easier after misses), and `items` follow at the end (the "explain" questions).
  */
@@ -36,6 +40,16 @@ export function runPractice(host, opts) {
   const scratch = new Map();
   const earned = [];
   let i = 0, run = 0, missRun = 0;
+  const test = !!opts.test;
+  const sid = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t0 = Date.now();
+  const sess = { kind: "practice", mode: test ? "test" : "practice", ...(opts.session || {}) };
+  // Every answered question goes into the activity log for the Grown-ups search (on this tablet only).
+  const logIt = (n, it, correct, given, tries, why, extra = {}) => log.put({
+    id: `${sid}:${n}`, sid, kid: home.active, d: today(), ts: Date.now(), t0, kind: sess.kind, mode: sess.mode, title: opts.title || "",
+    unitId: it.unitId || null, tier: it.tier || null, q: it.q, a: it.a, head: it.head || "", given: given ?? "", tries, correct, why: why || "",
+    ...(it.review ? { review: true } : {}), ...extra,
+  }).catch(() => {});
+  const topicName = (it) => (opts.showTopic && it.unitId && opts.unitLookup(it.unitId) ? opts.unitLookup(it.unitId).title : "");
   const bubble = (cls, html) => `<div class="coach-say ${cls}"><span class="owl">${OWL}</span><div>${html}</div></div>`;
 
   const close = () => scratch.forEach((s) => s.ink.destroy());
@@ -43,7 +57,7 @@ export function runPractice(host, opts) {
   function renderQuestion() {
     ensure(i);
     const it = items[i];
-    const tries = { n: 0 };
+    const tries = { n: 0, list: [] };
     let moved = null;
     const pct = Math.round((i / total) * 100);
     const fig = it.fig && FIGURES[it.fig] ? FIGURES[it.fig]() : "";
@@ -55,7 +69,7 @@ export function runPractice(host, opts) {
           <span class="pcount">${i + 1} / ${total}</span>
         </div>
         <div class="card qcard">
-          ${opts.title || it.tier ? `<div class="eyebrow">${esc(opts.title || "")}${it.tier ? ` <span class="tier t${it.tier}">${TIER_LABEL[it.tier]}</span>` : ""}</div>` : ""}
+          ${opts.title || it.tier ? `<div class="eyebrow">${esc(opts.title || "")}${topicName(it) ? ` · ${esc(topicName(it))}` : ""}${it.tier && !test ? ` <span class="tier t${it.tier}">${TIER_LABEL[it.tier]}</span>` : ""}</div>` : ""}
           ${it.head ? `<div class="qhead">${fmt(it.head)}</div>` : ""}
           ${fig}
           <div class="qtext">${fmt(it.q)}</div>
@@ -64,12 +78,13 @@ export function runPractice(host, opts) {
                <div class="row"><button class="btn primary" data-act="reveal">Show the answer</button></div>`
             : `<div class="answer-row">
                  <input class="ans" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" enterkeyhint="done" placeholder="Your answer">
-                 <button class="btn primary" data-act="check">Check</button>
+                 <button class="btn primary" data-act="check">${test ? (i + 1 < total ? "Next →" : "Finish") : "Check"}</button>
                </div>
                <div class="symbols">${SYMBOLS.map((s) => `<button class="sym" data-sym="${esc(s)}">${esc(s)}</button>`).join("")}</div>`}
           <div class="feedback" aria-live="polite"></div>
           <div class="row tools">
-            ${opts.oneTry ? "" : `<button class="btn ghost" data-act="hint">\u{1F4A1} Hint</button>`}
+            ${opts.oneTry || test ? "" : `<button class="btn ghost" data-act="hint">\u{1F4A1} Hint</button>`}
+            ${test ? `<button class="btn ghost" data-act="skip">Skip ⏭</button>` : ""}
             <button class="btn ghost" data-act="scratch">✏️ Scratchpad</button>
           </div>
           <div class="scratch-host" hidden></div>
@@ -79,8 +94,9 @@ export function runPractice(host, opts) {
     const fb = host.querySelector(".feedback");
     if (!it.self) setTimeout(() => input.focus({ preventScroll: true }), 50);
 
-    const finish = (correct, given) => {
-      results.push({ item: it, correct, given });
+    const finish = (correct, given, why = "") => {
+      results.push({ item: it, correct, given, n: i });
+      logIt(i, it, correct, given, [...tries.list, ...(it.self ? [given] : [])].filter((x) => x !== undefined), why);
       markDay();
       if (correct) fixMistake(it);
       else recordMistake(it, given);
@@ -125,7 +141,12 @@ export function runPractice(host, opts) {
         }
         advance();
       } else if (act === "next") advance();
-      else if (act === "override") { results[results.length - 1].correct = true; fixMistake(it); advance(); }
+      else if (act === "override") {
+        const r = results[results.length - 1];
+        r.correct = true; fixMistake(it);
+        logIt(r.n, it, true, r.given, tries.list, "", { override: true });
+        advance();
+      } else if (act === "skip") { tries.list.push(""); finish(false, "", "Skipped"); advance(); }
       else if (act === "hint") showHint(it);
       else if (act === "scratch") toggleScratch(it);
     });
@@ -134,8 +155,14 @@ export function runPractice(host, opts) {
     function doCheck() {
       if (fb.dataset.done) return;
       const v = input.value;
-      if (!v.trim()) { fb.innerHTML = bubble("", say("empty")); return; }
+      if (!v.trim()) { fb.innerHTML = bubble("", test ? "Type an answer, or tap <b>Skip</b> to come back to it in the review." : say("empty")); return; }
       const ok = check(v, it.a, typeof it.q === "string" ? it.q : "", { strict: it.strict, approx: it.approx });
+      if (test) { // test mode: no marks yet, straight on to the next question
+        tries.n = 1; tries.list.push(v);
+        finish(ok, v, ok ? "" : diagnose(v, it.a, typeof it.q === "string" ? it.q : "", { strict: it.strict, traps: it.traps || [] }) || "");
+        advance();
+        return;
+      }
       // Right value, wrong form (not simplified, not scientific notation): nudge once, like a teacher, without a wrong mark.
       const tidy = ok && !opts.oneTry && !it.nudged ? formNudge(v, it.a, `${typeof it.q === "string" ? it.q : ""} ${it.head || ""}`) : null;
       if (tidy) {
@@ -144,6 +171,7 @@ export function runPractice(host, opts) {
         return;
       }
       tries.n++;
+      tries.list.push(v);
       if (ok) {
         fb.dataset.done = 1;
         input.classList.add("is-good");
@@ -162,7 +190,7 @@ export function runPractice(host, opts) {
       } else {
         fb.dataset.done = 1;
         const why = opts.oneTry ? null : diagnose(v, it.a, typeof it.q === "string" ? it.q : "", { strict: it.strict, traps: it.traps || [] });
-        finish(false, v);
+        finish(false, v, why || "");
         fb.innerHTML = `<div class="bad-msg">The answer is <b>${fmt(it.a)}</b></div>
           ${why ? `<div class="why">\u{1F50E} ${why}</div>` : ""}
           ${opts.oneTry ? `<p class="muted">No problem. This just helps find your starting point.</p>` : stepsHtml() + bubble("", say(it.steps?.length ? "reveal" : "revealNoSteps") + tierHtml())}
@@ -231,6 +259,7 @@ export function runPractice(host, opts) {
 
   function renderDone() {
     close();
+    if (test) return renderTestDone();
     const s = results.filter((r) => r.correct).length, t = results.length;
     const cap = levelCap(results), raw = level(s, t), lv = Math.min(raw, cap);
     const topRight = Math.max(0, ...results.filter((r) => r.correct && r.item.tier).map((r) => r.item.tier));
@@ -245,6 +274,7 @@ export function runPractice(host, opts) {
         <div class="coach-say"><span class="owl">${OWL}</span><div>${doneMessage(lv, s, t)}</div></div>
         <div class="goal-row">${goalRing(56)}<div><b>Today's goal</b><br><small class="muted">${todayCount() >= DAILY_GOAL ? "Done! Great job showing up today." : `${DAILY_GOAL - todayCount()} more question${DAILY_GOAL - todayCount() === 1 ? "" : "s"} to go`}</small></div></div>
         ${badgeToast(earned.splice(0))}
+        ${topicTable()}
         ${opts.confidence ? `<div class="conf"><div class="eyebrow">How well do I get it?</div>
           ${[1, 2, 3, 4].map((n) => `<button class="btn conf-b" data-conf="${n}">${n}<small>${LEVEL_TEXT[n]}</small></button>`).join("")}</div>` : ""}
         ${missed.length ? `<details class="missed"><summary>Review the ${missed.length} I missed</summary>
@@ -254,7 +284,7 @@ export function runPractice(host, opts) {
           <a class="btn ghost" href="${opts.exitHref}">Done</a>
         </div>
       </div>`;
-    opts.onFinish?.({ score: s, total: t, results, cap, endTier: ad?.lad.tier });
+    opts.onFinish?.({ score: s, total: t, results, cap, endTier: ad?.lad.tier, mins: minutes(t0, Date.now()) });
     host.querySelector(".done").addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b) return;
@@ -263,6 +293,44 @@ export function runPractice(host, opts) {
         opts.onConfidence?.(+b.dataset.conf);
       } else if (b.dataset.act === "again") opts.onAgain?.();
     });
+  }
+
+  // Per-topic scores, for multi-topic tests and learning sessions.
+  const topicTable = () => {
+    const rows = byTopic(results);
+    if (!opts.showTopic || rows.length < 2) return "";
+    return `<table class="prog topic-scores"><tr><th>Topic</th><th>Right</th></tr>${rows.map((r) => {
+      const u = opts.unitLookup(r.unitId);
+      return `<tr><td>${esc(u ? u.title : r.unitId)}</td><td>${r.right} / ${r.total}</td></tr>`;
+    }).join("")}</table>`;
+  };
+
+  function renderTestDone() {
+    const s = results.filter((r) => r.correct).length, t = results.length, lv = level(s, t);
+    const mins = minutes(t0, Date.now());
+    host.innerHTML = `
+      <div class="card done">
+        <div class="big">${lv >= 3 ? "\u{1F31F}" : lv === 2 ? "\u{1F4AA}" : "\u{1F331}"}</div>
+        <h2>Test score: ${s} out of ${t} (${t ? Math.round((s / t) * 100) : 0}%)</h2>
+        <p class="level l${lv}">Level ${lv}: ${LEVEL_TEXT[lv]}</p>
+        <p class="muted">Time: ${mins} min</p>
+        <div class="coach-say"><span class="owl">${OWL}</span><div>${doneMessage(lv, s, t)}
+          ${t - s ? `<br>The ${t - s} you missed are saved in <b>My Mistakes</b> so you can practise them.` : ""}</div></div>
+        ${topicTable()}
+        ${badgeToast(earned.splice(0))}
+        <h3>Check your answers</h3>
+        <ol class="test-review">${results.map((r) => `<li class="${r.correct ? "ok" : "no"}">
+          ${r.item.head ? `<div class="muted small">${fmt(r.item.head)}</div>` : ""}<div>${fmt(r.item.q)}</div>
+          <div>${r.correct ? "✅" : "❌"} You wrote: <b>${r.given ? esc(r.given) : "(skipped)"}</b>${r.correct ? "" : ` · Answer: <b>${fmt(r.item.a)}</b>`}</div>
+          ${!r.correct && r.item.steps?.length ? `<details><summary>How to solve it</summary><ol class="steps">${r.item.steps.map((x) => `<li>${fmt(x)}</li>`).join("")}</ol></details>` : ""}
+        </li>`).join("")}</ol>
+        <div class="row center">
+          <button class="btn primary" data-act="again">Try another test</button>
+          <a class="btn ghost" href="${opts.exitHref}">Done</a>
+        </div>
+      </div>`;
+    opts.onFinish?.({ score: s, total: t, results, mins });
+    host.querySelector(".done").addEventListener("click", (e) => { if (e.target.closest("[data-act=again]")) opts.onAgain?.(); });
   }
 
   renderQuestion();

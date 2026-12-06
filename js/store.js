@@ -1,4 +1,5 @@
-// Everything is stored on this device only: progress in localStorage, notebook pages in IndexedDB.
+// Everything is stored on this device only: progress in localStorage, notebook pages and the
+// question-by-question activity log in IndexedDB.
 // One tablet can hold several children ("profiles"). The household record lists them and holds the
 // parent PIN; each child's progress has its own key. The first child keeps the original key, so
 // progress saved before profiles existed is picked up as it is.
@@ -11,7 +12,7 @@ const fmtDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getD
 export const today = () => fmtDate(new Date());
 
 const fresh = () => ({
-  v: 1, name: "", created: today(), placement: null, units: {}, mistakes: {}, days: [], lock: null,
+  v: 1, name: "", created: today(), placement: null, units: {}, mistakes: {}, days: [], lock: null, tests: [],
   settings: { fingerDraws: true, penSeen: false, lastBackup: null, persisted: false },
   coach: freshCoach(),
 });
@@ -44,6 +45,8 @@ function loadHome() {
 
 /** The household: { active, kids: [{id, name}], parent: PIN record, lastBackup }. */
 export let home = loadHome();
+// The day the activity log started: before it, the Grown-ups search only has each unit session's date and score.
+if (!home.logSince) home.logSince = today();
 export function saveHome() {
   try { localStorage.setItem(HOME_KEY, JSON.stringify(home)); } catch (e) { console.warn("save failed", e); }
 }
@@ -64,6 +67,9 @@ export function saveNow() {
   saveHome();
 }
 saveNow(); // writes the household record on the very first start
+
+/** Any child's progress (read-only copy for the Grown-ups search). */
+export const kidState = (id) => (id === home.active ? state : readKid(id));
 
 /** Replace the active child's progress (restoring an old one-child backup). */
 export function replaceState(s) {
@@ -101,6 +107,7 @@ export async function removeKid(id) {
   localStorage.removeItem(keyFor(id));
   saveHome();
   for (const p of await rawPages()) if (ownerOf(p) === id) await pages.del(p.id);
+  await log.clearKid(id);
   return true;
 }
 
@@ -108,7 +115,7 @@ export async function removeKid(id) {
 export async function exportAll() {
   saveNow();
   const all = Object.fromEntries(home.kids.map((k) => [k.id, k.id === home.active ? state : readKid(k.id)]));
-  return { app: "math-coach", version: 2, exported: new Date().toISOString(), home, kids: all, pages: await rawPages() };
+  return { app: "math-coach", version: 2, exported: new Date().toISOString(), home, kids: all, pages: await rawPages(), log: await log.all() };
 }
 /** Restore a backup file. Version 2 holds every child; version 1 (before profiles) holds one child. */
 export async function importAll(data) {
@@ -120,6 +127,8 @@ export async function importAll(data) {
     state = readKid(home.active);
     await clearAllPages();
     for (const p of data.pages || []) await pages.put(p);
+    await log.clear();
+    await log.putAll(data.log || []);
   } else {
     replaceState(data.state);
     await pages.clear();
@@ -133,6 +142,7 @@ export async function resetAll() {
   state = fresh();
   saveNow();
   await clearAllPages();
+  await log.clear();
 }
 
 export function markDay() {
@@ -197,21 +207,25 @@ export const openMistakes = () =>
   Object.entries(state.mistakes).filter(([, m]) => !m.fixed).map(([key, m]) => ({ ...m, key }));
 
 // ------------------------------------------------------------------ notebook pages (IndexedDB)
-const DB = "mathcoach", STORE = "pages", FALLBACK = "mathcoach.pages";
+const DB = "mathcoach", STORE = "pages", LOG = "log", FALLBACK = "mathcoach.pages", LOG_FALLBACK = "mathcoach.log";
 let dbp;
 function db() {
   return (dbp ||= new Promise((res, rej) => {
-    const r = indexedDB.open(DB, 1);
-    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: "id" });
+    const r = indexedDB.open(DB, 2);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE, { keyPath: "id" });
+      if (!d.objectStoreNames.contains(LOG)) d.createObjectStore(LOG, { keyPath: "id" }).createIndex("kd", ["kid", "d"]);
+    };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
   }));
 }
-async function tx(mode, fn) {
+async function tx(mode, fn, store = STORE) {
   const d = await db();
   return new Promise((res, rej) => {
-    const t = d.transaction(STORE, mode);
-    const req = fn(t.objectStore(STORE));
+    const t = d.transaction(store, mode);
+    const req = fn(t.objectStore(store));
     t.oncomplete = () => res(req && req.result);
     t.onerror = () => rej(t.error);
   });
@@ -238,4 +252,25 @@ export const pages = {
   del: (id) => safe(() => tx("readwrite", (s) => s.delete(id)), () => { const o = lsPages(); delete o[id]; lsWrite(o); }),
   /** Delete the active child's pages only. */
   clear: async () => { for (const p of await pages.all()) await pages.del(p.id); },
+};
+
+// ------------------------------------------------------------------ activity log (IndexedDB)
+// One entry per answered question: { id: "<session>:<n>", sid, kid, d, ts, t0, kind, title, mode,
+//   unitId, tier, q, a, given, tries: [first answer, ...], correct, why }. The Grown-ups search reads it.
+// Without IndexedDB (rare), the newest 2000 entries are kept in localStorage instead.
+const lsLog = () => { try { return JSON.parse(localStorage.getItem(LOG_FALLBACK)) || []; } catch { return []; } };
+const lsLogWrite = (a) => { try { localStorage.setItem(LOG_FALLBACK, JSON.stringify(a.slice(-2000))); } catch { /* full */ } };
+const lsLogPut = (e) => { const a = lsLog().filter((x) => x.id !== e.id); a.push(e); lsLogWrite(a); };
+export const log = {
+  put: (e) => safe(() => tx("readwrite", (s) => s.put(e), LOG), () => lsLogPut(e)),
+  putAll: (list) => safe(() => tx("readwrite", (s) => { list.forEach((e) => s.put(e)); }, LOG), () => list.forEach(lsLogPut)),
+  /** One child's entries from day `from` to day `to` (inclusive, "YYYY-MM-DD"). */
+  range: (kid, from, to) => safe(() => tx("readonly", (s) => s.index("kd").getAll(IDBKeyRange.bound([kid, from], [kid, to])), LOG),
+    () => lsLog().filter((e) => e.kid === kid && e.d >= from && e.d <= to)),
+  all: () => safe(() => tx("readonly", (s) => s.getAll(), LOG), lsLog),
+  clear: () => safe(() => tx("readwrite", (s) => s.clear(), LOG), () => lsLogWrite([])),
+  clearKid: async (kid) => {
+    const mine = (await log.all()).filter((e) => e.kid === kid);
+    await safe(() => tx("readwrite", (s) => { mine.forEach((e) => s.delete(e.id)); }, LOG), () => lsLogWrite(lsLog().filter((e) => e.kid !== kid)));
+  },
 };
