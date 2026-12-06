@@ -609,7 +609,7 @@ function viewMe() {
     <a class="qcard-link" href="#/parent"><span class="ic">\u{1F510}</span><b>Grown-ups area</b>
       <small>${hasPin("parent") ? "Needs the parent PIN" : "Set up a parent PIN"}: progress details, teaching tips, backup and settings</small>
       ${backupDue() ? `<small class="backup-due">\u{1F514} Time to save a backup of your progress. Ask a grown-up!</small>` : ""}</a>`,
-    "Me - Math Coach");
+    "Progress - Math Coach");
 }
 
 function viewParent() {

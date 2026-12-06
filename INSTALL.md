@@ -49,7 +49,7 @@ Part A puts the app on your GitHub Pages site. Part B installs it on the Samsung
 5. **First launch (do this part yourself):**
    1. Type her first name and tap **Let's go**.
    2. On **"Grown-up: create a parent PIN"**, type a 4–6 digit PIN, tap ✓, then type it again to confirm. **Write it down somewhere safe**, because it can't be recovered.
-   3. **Optional, a child PIN:** tap **Me**, then **Grown-ups area**, enter your parent PIN, then tap **Turn on child PIN**. Choose it together with her.
+   3. **Optional, a child PIN:** tap **📊 Progress**, then **Grown-ups area**, enter your parent PIN, then tap **Turn on child PIN**. Choose it together with her.
    4. Hand her the tablet. She taps **Find my starting point**: 20 quick questions that mark the unit where she should start with a **"Start here"** badge.
 
 6. **Check offline mode:** turn on **Airplane mode** and open Math Coach. It should still work. Turn Airplane mode off again.
@@ -59,7 +59,7 @@ Part A puts the app on your GitHub Pages site. Part B installs it on the Samsung
 | | Parent PIN | Child PIN (optional) |
 |---|---|---|
 | **Who uses it** | You | Her |
-| **When it's asked** | Every time someone opens **Me → Grown-ups area** | When the app opens, and again after 10 minutes away |
+| **When it's asked** | Every time someone opens **Progress → Grown-ups area** | When the app opens, and again after 10 minutes away |
 | **What it protects** | Detailed progress by unit, teaching tips, her name, PIN settings, backup, restore and reset | The whole app |
 | **Notes** | The Grown-ups area locks again as soon as you leave it | Your parent PIN also unlocks it |
 
@@ -71,7 +71,7 @@ Part A puts the app on your GitHub Pages site. Part B installs it on the Samsung
 ### More than one child on the tablet
 
 Each child gets their own progress, badges, mistakes and notebook.
-- **Add a child:** **Me**, then **Grown-ups area** (parent PIN), then **👥 Children on this tablet**. Type the child's first name and tap **+ Add child**.
+- **Add a child:** **Progress**, then **Grown-ups area** (parent PIN), then **👥 Children on this tablet**. Type the child's first name and tap **+ Add child**.
 - **Who's practising?** Once there are two or more children, the app asks this every time it opens and after 10 minutes away. Each child taps their own name.
 - **Child PINs** are per child, and optional. Your one **parent PIN** opens the Grown-ups area for all of them, and also unlocks any child.
 - **See a child's progress:** in the Grown-ups area, tap **See progress** next to their name. **Lock & exit** then goes back to **Who's practising?**, so the tablet is never left in the wrong child's profile.
@@ -101,9 +101,9 @@ The app has a built-in coach. It's not AI and it doesn't go online: every messag
 
 - Progress and notebook pages are saved **only on the tablet**, inside Chrome.
 - They will be **erased** if you clear Chrome's data or storage, uninstall Chrome, or reset the tablet. Uninstalling the Math Coach icon may also erase them.
-- **Back up** now and then: in Math Coach, tap **Me**, then **Grown-ups area** (parent PIN), then **Save backup file**. The file goes to the tablet's **Downloads** folder; copy it somewhere safe, such as Google Drive.
-- To restore: **Me**, then **Grown-ups area**, then **Restore from backup**, and pick the file.
-- **Reminders:** the Grown-ups area shows **Last backup: …**. If it's been 30 days or more, a 🔔 note also appears on her **Me** page.
+- **Back up** now and then: in Math Coach, tap **📊 Progress**, then **Grown-ups area** (parent PIN), then **Save backup file**. The file goes to the tablet's **Downloads** folder; copy it somewhere safe, such as Google Drive.
+- To restore: **Progress**, then **Grown-ups area**, then **Restore from backup**, and pick the file.
+- **Reminders:** the Grown-ups area shows **Last backup: …**. If it's been 30 days or more, a 🔔 note also appears on her **Progress** page.
 - The app asks Chrome to keep its data even when the tablet runs low on space. The Grown-ups area shows whether Chrome agreed (**Storage: …**). Installing Math Coach to the home screen usually makes Chrome agree.
 
 ---
