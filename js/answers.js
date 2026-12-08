@@ -15,6 +15,9 @@ export const FORM_MSG = {
   vertex: "That's equal, but write it in vertex form: a(x − h)² + k.",
   "slope-intercept": "That's equal, but write it as y = mx + b.",
   exact: "That's the right value, but give it exactly (as a fraction, root or π), not as a decimal.",
+  radical: "That's equal, but simplify the root: take out any square factor (√12 = 2√3).",
+  "positive-exp": "That's equal, but write it with positive exponents only.",
+  "one-ratio": "That's equal, but simplify it to a single trig ratio (or a number).",
 };
 const RESTRICT_MISSING = "Don't forget the restriction: which x-values make the original denominator zero?";
 const RESTRICT_WRONG = "The expression is right, but check the restrictions: which x-values make the original denominator zero?";
@@ -120,6 +123,26 @@ function reducibleSum(n) {
   return [...parts[0]].some((v) => parts.every((s) => s.has(v)));
 }
 
+/** Simplest radical form: no √n with a square factor (√12, √(8)) left inside. */
+function radicalOk(n) {
+  if (!n || typeof n !== "object") return true;
+  if (n.t === "fn" && n.f === "sqrt" && isConst(n.a)) {
+    const v = evaluate(n.a, {});
+    if (Number.isInteger(v) && v > 1) for (let k = 2; k * k <= v; k++) if (v % (k * k) === 0) return false;
+  }
+  return radicalOk(n.a) && radicalOk(n.b);
+}
+/** How many sin, cos and tan calls an expression has. */
+const trigCount = (n) => (!n || typeof n !== "object" ? 0 : (n.t === "fn" && ["sin", "cos", "tan"].includes(n.f) ? 1 : 0) + trigCount(n.a) + trigCount(n.b));
+/** How many square roots, and how many variable letters, an expression has (6√2 + 6√2 has 2 roots; x^5/(x^3y^3) has 3 letters). */
+const sqrtCount = (n) => (!n || typeof n !== "object" ? 0 : (n.t === "fn" && n.f === "sqrt" ? 1 : 0) + sqrtCount(n.a) + sqrtCount(n.b));
+const varCount = (n) => (!n || typeof n !== "object" ? 0 : (n.t === "var" ? 1 : 0) + varCount(n.a) + varCount(n.b));
+/** Any negative exponent (x^(−2), 2^−1) in what she typed? */
+function negExp(n) {
+  if (!n || typeof n !== "object") return false;
+  if (n.t === "op" && n.op === "^" && isConst(n.b) && evaluate(n.b, {}) < 0) return true;
+  return negExp(n.a) || negExp(n.b);
+}
 /** true = right form; false = wrong form. Unknown forms and undecidable cases return true. */
 function formOk(form, given, model) {
   try {
@@ -141,6 +164,9 @@ function formOk(form, given, model) {
       }
       case "vertex": return isVertex(given.node);
       case "exact": return !hasDecimal(given.src);
+      case "radical": return radicalOk(given.node) && sqrtCount(given.node) <= sqrtCount(model.node);
+      case "positive-exp": return !negExp(given.node) && varCount(given.node) <= varCount(model.node);
+      case "one-ratio": return trigCount(given.node) <= trigCount(model.node);
     }
   } catch { /* fall through: accept */ }
   return true;
@@ -190,11 +216,19 @@ function multiple(f, g, vars) {
   }
   return good >= 3 && ratio !== 0 ? true : null;
 }
+/** "f(x)", "g(x)", "f⁻¹(x)", "t_n", "t(n)", "tn": function notation standing for the model's left variable L. */
+function fnName(lhs, L, vars) {
+  const l = String(lhs).replace(/\s+/g, "").toLowerCase();
+  const others = (vars && vars.length ? vars : ["x", "y"]).filter((v) => v !== L);
+  return others.some((v) => [`${L}(${v})`, `f(${v})`, `g(${v})`, `h(${v})`, `f⁻¹(${v})`, `f^-1(${v})`, `f^(-1)(${v})`,
+    `${L}_${v}`, `${L}_{${v}}`, ...(v === "n" ? [`${L}${v}`] : [])].includes(l));
+}
 function markEq(given, item, opts) {
   const m = sides(item.a);
   if (!m) return markExpr(given, item, opts);
   let g = sides(given);
   const lhsVar = /^\s*[a-z]\s*$/i.test(m[0]) ? m[0].trim().toLowerCase() : null;
+  if (g && lhsVar && fnName(g[0], lhsVar, opts.vars)) g = [lhsVar, g[1]];
   if (!g) {
     // She wrote just the right-hand side ("2x + 3" for y = 2x + 3): compare it with the model's.
     // Not for "x^2 + y^2 = 25": a bare number there isn't an equation of the circle.
@@ -253,7 +287,9 @@ function markSet(given, item) {
   };
   if (gv.length !== mv.length) return res(false, "ok", setTrap());
   const a = [...gv].sort((x, y) => x - y), b = [...mv].sort((x, y) => x - y);
-  if (a.every((v, i) => same(v, b[i]))) return res(true);
+  // "Round to 1 decimal place": each value may be off by the rounding (52.28 for 52.3).
+  const q = String(item.q || ""), tol = /round to 1 decimal/i.test(q) ? 0.051 : /round to 2 decimal/i.test(q) ? 0.0051 : 0;
+  if (a.every((v, i) => same(v, b[i]) || (tol && Math.abs(v - b[i]) <= tol))) return res(true);
   // Rounded decimals for an "exact" question: right values, wrong form.
   if (item.form === "exact" && hasDecimal(given) && a.every((v, i) => Math.abs(v - b[i]) <= 0.051)) return res(false, "wrong-form", FORM_MSG.exact);
   return res(false, "ok", setTrap());
@@ -303,7 +339,12 @@ function markExact(given, item) {
   if (!r.ok) return unreadable(r);
   const v = num(given), m = num(item.a);
   if (!Number.isFinite(v)) return res(false);
-  if (same(v, m)) return hasDecimal(given) && !hasDecimal(item.a) ? res(false, "wrong-form", FORM_MSG.exact) : res(true);
+  if (same(v, m)) {
+    if (hasDecimal(given) && !hasDecimal(item.a)) return res(false, "wrong-form", FORM_MSG.exact);
+    if (item.form !== "radical") return res(true);
+    const mp = parse(item.a);
+    return !radicalOk(r.node) || (mp.ok && sqrtCount(r.node) > sqrtCount(mp.node)) ? res(false, "wrong-form", FORM_MSG.radical) : res(true);
+  }
   // A rounded decimal of the right value: right idea, wrong form.
   const d = (String(given).split(".")[1] || "").length;
   if (hasDecimal(given) && d && Math.abs(v - m) <= 0.5 * 10 ** -d + 1e-12) return res(false, "wrong-form", FORM_MSG.exact);
@@ -324,6 +365,9 @@ function pieces(s) {
   if (sb) t = sb[3];
   if (/^\{?\s*[a-z]\s*(∈|in)\s*r\s*\}?$/i.test(t) || /^(r|all real numbers)$/i.test(t)) return [{ lo: -Infinity, hi: Infinity, lc: false, hc: false }];
   const out = [];
+  // "x ≠ 3" (a domain with one value left out): everything except 3.
+  const ne = t.match(/^[a-z]\s*≠\s*(.+)$/i);
+  if (ne) { const v = endpoint(ne[1]); return Number.isFinite(v) ? [{ lo: -Infinity, hi: v, lc: false, hc: false }, { lo: v, hi: Infinity, lc: false, hc: false }] : null; }
   if (/^[[(]/.test(t)) {
     for (const p of t.split(/∪|\s[uU]\s/)) {
       const m = p.trim().match(/^([[(])\s*(.+?)\s*,\s*(.+?)\s*([\])])$/);
@@ -356,20 +400,38 @@ function pieces(s) {
   return out.sort((a, b) => a.lo - b.lo);
 }
 const sameEnd = (a, b) => (a === b) || (Number.isFinite(a) && Number.isFinite(b) && same(a, b));
+const dropIn = (s) => String(s).replace(/^\s*[a-z]\s*(∈|in)\s*(?=[[(])/i, ""); // "x ∈ [3, ∞)"
+const sameSet = (g, m) => g.length === m.length && g.every((p, i) => {
+  const q = m[i];
+  return sameEnd(p.lo, q.lo) && sameEnd(p.hi, q.hi)
+    && (p.lc === q.lc || !Number.isFinite(p.lo)) && (p.hc === q.hc || !Number.isFinite(p.hi));
+});
+// The letter matters for traps ("y ≥ 2" typed for a domain is the range), not for the right answer.
+const letter = (s) => (/^\s*\{?\s*([a-z])\s*(∈|in|≤|≥|<|>|≠|=)/i.exec(clean(s)) || [])[1]?.toLowerCase() || null;
 function markInterval(given, item) {
-  const g = pieces(given), m = pieces(item.a);
+  const g = pieces(dropIn(given)), m = pieces(dropIn(item.a));
   if (!g || !m) return res(false);
-  const ok = g.length === m.length && g.every((p, i) => {
-    const q = m[i];
-    return sameEnd(p.lo, q.lo) && sameEnd(p.hi, q.hi)
-      && (p.lc === q.lc || !Number.isFinite(p.lo)) && (p.hc === q.hc || !Number.isFinite(p.hi));
-  });
-  return res(ok);
+  const lg = letter(given), lm = letter(item.a);
+  if (lg && lm && lg !== lm) {
+    // The wrong letter (the range typed for a domain) is wrong even when the numbers match.
+    const t = (item.traps || []).find((tr) => letter(tr.v) === lg && (() => { const p = pieces(dropIn(String(tr.v))); return p && sameSet(g, p); })());
+    return res(false, "ok", t ? t.msg : `Check the letter: this answer is about ${lm}, not ${lg}.`);
+  }
+  if (sameSet(g, m)) return res(true);
+  const t = (item.traps || []).find((tr) => { const p = pieces(dropIn(String(tr.v))); return p && sameSet(g, p) && (!letter(tr.v) || !letter(given) || letter(tr.v) === letter(given)); });
+  return res(false, "ok", t ? t.msg : null);
 }
 
+const REDUCE_MSG = "That's equal, but cancel the common factors so it is fully simplified.";
 function markRestricted(given, item, opts, extra) {
   const e = markExpr(given, item, opts);
   if (!e.ok) return e;
+  // Fully cancelled: where the simplified model is defined at a restricted value, hers must be too.
+  const gp = parse(given), mp = parse(item.a), v0 = (opts.vars || ["x"])[0];
+  for (const r of (item.restrict || []).map((x) => num(clean(x).replace(/^[a-z]\s*≠\s*/i, "")))) {
+    const at = (n) => evaluate(n, { [v0]: r });
+    if (gp.ok && mp.ok && Number.isFinite(at(mp.node)) && !Number.isFinite(at(gp.node))) return res(false, "wrong-form", REDUCE_MSG);
+  }
   const typed = splitList(extra.restrict || "").map((x) => num(x.replace(/^[a-z]\s*≠\s*/i, "").replace(/^≠\s*/, "")));
   const model = (item.restrict || []).map((x) => num(clean(x).replace(/^[a-z]\s*≠\s*/i, "")));
   if (!typed.length) return model.length ? res(false, "ok", RESTRICT_MISSING) : res(true);

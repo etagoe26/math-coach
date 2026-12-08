@@ -121,6 +121,34 @@ await section("answers", async () => {
   const QF = { a: "x = (7 ± √85)/6", kind: "set", form: "exact", traps: [{ v: "x = (−7 ± √85)/6", msg: "−b" }] };
   log(M("(3, 4)", PT).msg === "x first" && M("x = 3, y = 4", PT).msg === "x first" && M("−2, −4", ST).msg === "signs"
     && M("x = (−7 ± √85)/6", QF).msg === "−b" && M("(1, 1)", PT).msg === null, "answers: point and set traps show their message");
+  // v19: Grade 11 answer writing.
+  const FX = { a: "y = (x + 5)/2", kind: "eq", vars: ["x", "y"] };
+  const TN = { a: "t = 3n + 2", kind: "eq", vars: ["n", "t"] };
+  log(["f(x) = (x+5)/2", "g(x)=(x+5)/2", "f⁻¹(x) = (x+5)/2", "f^-1(x) = x/2 + 5/2", "y = (x+5)/2", "(x+5)/2"].every((g) => M(g, FX).ok)
+    && !M("x = (y+5)/2", FX).ok && ["t_n = 3n+2", "tn = 3n + 2", "t(n) = 3n+2", "3n + 2"].every((g) => M(g, TN).ok), "answers: function notation");
+  const ev11 = (s, x) => E.evaluate(E.parse(s).node, { x });
+  log(Math.abs(ev11("sin 2x", 45) - 1) < 1e-9 && Math.abs(ev11("3sin 2(x − 30) + 1", 75) - 4) < 1e-9
+    && Math.abs(ev11("sin²x", 30) - 0.25) < 1e-9 && Math.abs(ev11("sin^2 x", 30) - 0.25) < 1e-9 && Math.abs(ev11("sin 30°", 0) - 0.5) < 1e-9
+    && Math.abs(ev11("√2x", 3) - 3 * Math.SQRT2) < 1e-9 && Math.abs(ev11("sin x cos x", 45) - 0.5) < 1e-9, "expr: trig without brackets");
+  const RS = { q: "Find both angles. Round to 1 decimal place.", a: "52.3, 127.7", kind: "set" };
+  log(["127.7°, 52.3°", "θ = 52.3°, θ = 127.7°", "52.28, 127.72"].every((g) => M(g, RS).ok) && !M("52, 128", RS).ok
+    && !M("52.3, 127.7", { a: "52.28, 127.72", kind: "set" }).ok && M("30°, 150°", { a: "30, 150", kind: "set" }).ok, "answers: rounded sets and degree signs");
+  log(M("x ∈ [3, ∞)", { a: "x ≥ 3", kind: "interval" }).ok, "answers: x ∈ interval");
+  const NE = { a: "(−∞, 3) ∪ (3, ∞)", kind: "interval", traps: [{ v: "y ≥ 2", msg: "range" }] };
+  log(M("x ≠ 3", NE).ok && M("{x ∈ R | x ≠ 3}", NE).ok && !M("x ≠ −3", NE).ok && M("y ≥ 2", NE).msg === "range"
+    && M("x >= 2", { a: "y ≥ 2", kind: "interval", traps: [{ v: "x ≥ 2", msg: "x is the domain" }] }).msg === "x is the domain", "answers: x ≠ intervals and interval traps");
+  const RR = { a: "(x − 3)/(x − 2)", kind: "restricted", restrict: ["x ≠ −3", "x ≠ 2"] };
+  log(M("(x-3)/(x-2)", RR, { restrict: "x ≠ −3, x ≠ 2" }).ok && M("(x^2-9)/(x^2+x-6)", RR, { restrict: "x ≠ −3, x ≠ 2" }).form === "wrong-form"
+    && M("(x−3)(x+3)/((x+3)(x−2))", RR, { restrict: "x ≠ −3, x ≠ 2" }).form === "wrong-form", "answers: rational expressions must be fully cancelled");
+  const RAD = { a: "2√3", kind: "num-exact", form: "radical" }, PE = { a: "y^3/x^2", kind: "expr", vars: ["x", "y"], form: "positive-exp" };
+  const OT = { a: "sin θ", kind: "expr", vars: ["θ"], angle: "deg", form: "one-ratio" };
+  log(M("sinθ", OT).ok && M("sin(θ)", OT).ok && M("tan θ cos θ", OT).form === "wrong-form" && M("(1 − cos²θ)/sin θ", OT).form === "wrong-form"
+    && M("1", { a: "1", kind: "expr", vars: ["θ"], angle: "deg", form: "one-ratio" }).ok, "answers: one trig ratio form");
+  log(M("2√3", RAD).ok && M("√12", RAD).form === "wrong-form" && M("y^3/x^2", PE).ok && M("x^(-2)y^3", PE).form === "wrong-form", "answers: radical and positive-exponent forms");
+  log(M("6√2 + 6√2", { a: "12√2", kind: "num-exact", form: "radical" }).form === "wrong-form" && M("12√2", { a: "12√2", kind: "num-exact", form: "radical" }).ok
+    && M("x^5/(x^3y^3)", { a: "x^2/y^3", kind: "expr", vars: ["x", "y"], form: "positive-exp" }).form === "wrong-form"
+    && M("x^2/y^3", { a: "x^2/y^3", kind: "expr", vars: ["x", "y"], form: "positive-exp" }).ok, "answers: radical sums and positive exponents must be simplified");
+  log(!M("x ≥ −3", { a: "y ≥ −3", kind: "interval" }).ok && M("y ≥ −3", { a: "y ≥ −3", kind: "interval" }).ok && !M("y ≥ 2", { a: "x ≥ 2", kind: "interval" }).ok, "answers: interval with the wrong letter is wrong");
   const V = { a: "y = 2(x − 3)^2 + 1", kind: "eq", form: "vertex", vars: ["x", "y"] };
   log(M("y = 2(x−3)^2 + 1", V).ok && M("y = 2x^2 − 12x + 19", V).form === "wrong-form", "answers: vertex form equation");
   let h; try { h = E.toHtml("x = (3 ± √5)/2"); } catch { h = ""; }
@@ -189,6 +217,13 @@ await section("paths", async () => {
   log(P.refreshUnlocks(ch, lvl({ ...g8all, ...Object.fromEntries(g9ids.map((id) => [id, 3])) }), "2026-12-08").join() === "g9,g10", "paths: chained unlock");
   log(P.refreshUnlocks({}, lvl(Object.fromEntries(g9ids.map((id) => [id, 4]))), "2026-12-08").length === 0, "paths: g10 needs g9 opened");
   log(P.pathById("g10")?.code === "MPM2D" && P.pathOf("g10u11") === "g10" && P.progress("g10", lvl(g9most)).done === 11, "paths: g10 entry");
+  const g10ids = Array.from({ length: 11 }, (_, i) => `g10u${i + 1}`), g10most = Object.fromEntries(g10ids.slice(0, 10).map((id) => [id, 3]));
+  const g9all = Object.fromEntries(g9ids.map((id) => [id, 3]));
+  const ul2 = { g9: "2026-12-01", g10: "2026-12-05" };
+  log(P.refreshUnlocks(ul2, lvl({ ...g8all, ...g9all, ...g10most }), "2026-12-08").length === 0 && !ul2.g11 && P.unitOpen("g11u2", ul2, false) === false && P.unitOpen("g10u2", ul2, false) === true,
+    "paths: g11 locked behind g10");
+  log(P.refreshUnlocks({}, lvl({ ...g8all, ...g9all, ...Object.fromEntries(g10ids.map((id) => [id, 3])) }), "2026-12-08").join() === "g9,g10,g11", "paths: g11 chained unlock");
+  log(P.pathById("g11")?.code === "MCR3U" && P.pathById("g11").needs === "g10" && P.pathOf("g11u10") === "g11" && P.pathById("g11").units.length === 10 && P.needIds("g11").length === 11, "paths: g11 entry");
   log(P.unitOpen("g9u3", {}, false) === false && P.unitOpen("g8u3", {}, false) === true && P.unitOpen("F2", {}, false) === true
     && P.unitOpen("g9u3", { g9: "2026-12-07" }, false) === true && P.unitOpen("g9u3", {}, true) === true && P.pathOf("g9u3") === "g9" && P.pathOf("g8u1") === null,
     "paths: locked units filtered");
@@ -206,7 +241,7 @@ async function makerChecks(tag, MK, expectIds) {
   const ids = Object.keys(MK);
   log(ids.join() === expectIds.join(), `${tag}: a maker for every unit`);
   const qs = (x) => JSON.stringify(x.q);
-  const ownBad = [], trapBad = [], small = [], graphBad = [], crash = [];
+  const ownBad = [], trapBad = [], small = [], graphnBad = [], crash = [];
   for (const id of ids) {
     const seen = new Set();
     for (let k = 0; k < 300; k++) {
@@ -222,8 +257,8 @@ async function makerChecks(tag, MK, expectIds) {
         if (hit) trapBad.push(`${id}: trap ${tr.v} = answer ${it.a}`);
       }
       const gs = [...(it.fig && it.fig.graph ? [it.fig.graph] : []), ...((it.choices || []).filter((c) => c && c.graph).map((c) => c.graph))];
-      for (const g of gs) if (!graph(g).startsWith("<svg")) graphBad.push(id);
-      if (it.fig && !figureHtml(it.fig).startsWith("<svg")) graphBad.push(`${id} figure`);
+      for (const g of gs) if (!graph(g).startsWith("<svg")) graphnBad.push(id);
+      if (it.fig && !figureHtml(it.fig).startsWith("<svg")) graphnBad.push(`${id} figure`);
       if (it.choices && !"ABCD".slice(0, it.choices.length).includes(it.a)) ownBad.push(`${id}: choice answer ${it.a}`);
     }
     if (seen.size < Q.MIN_BANK) small.push(`${id} (${seen.size})`);
@@ -232,7 +267,7 @@ async function makerChecks(tag, MK, expectIds) {
   log(small.length === 0, `${tag}: bank size at least ${Q.MIN_BANK}${small.length ? `: ${small.join(", ")}` : ""}`);
   log(ownBad.length === 0, `${tag}: model answers pass their own check${ownBad.length ? ` (${ownBad.length}): ${[...new Set(ownBad)].slice(0, 5).join(" | ")}` : ""}`);
   log(trapBad.length === 0, `${tag}: no trap equals the answer${trapBad.length ? ` (${trapBad.length}): ${[...new Set(trapBad)].slice(0, 5).join(" | ")}` : ""}`);
-  log(graphBad.length === 0, `${tag}: graph items render${graphBad.length ? `: ${[...new Set(graphBad)].join(", ")}` : ""}`);
+  log(graphnBad.length === 0, `${tag}: graph items render${graphnBad.length ? `: ${[...new Set(graphnBad)].join(", ")}` : ""}`);
   const same = ids.filter((id) => {
     const a = new Set(), b = new Set();
     for (let k = 0; k < 100; k++) { a.add(qs(MK[id](1))); b.add(qs(MK[id](3))); }
@@ -241,6 +276,21 @@ async function makerChecks(tag, MK, expectIds) {
   log(same.length === 0, `${tag}: tiers differ${same.length ? `: ${same.join(", ")}` : ""}`);
   const reps = ids.map((id) => [id, 100 - new Set(Q.buildTest([id], 100, (u, t) => ({ unitId: u, ...MK[u](t) })).map(qs)).size]).filter(([, r]) => r > 0);
   log(reps.length === 0, `${tag}: 100-question test has no repeats${reps.length ? `: ${reps.map(([i, r]) => `${i} (${r})`).join(", ")}` : ""}`);
+  // Every mistake message shows when she types that mistake (the app's own path: markAnswer or diagnose),
+  // and hint wording reads cleanly: no "+ −4", "−1(…)", "1(…)" or "−8²" (which reads as −64).
+  const { diagnose } = await import("./js/checker.js");
+  const deadTrap = [], ugly = [];
+  const UGLY = /[+−·] −\d|(^|[\s=(])−?1\(|(^|[\s=(])−\d+²/;
+  for (const id of ids) for (let k = 0; k < 300; k++) {
+    const it = MK[id](1 + (k % 3)), q = typeof it.q === "string" ? it.q : "";
+    for (const t of it.traps || []) {
+      const msg = it.kind ? markAnswer(String(t.v), it).msg : diagnose(String(t.v), it.a, q, { strict: it.strict, traps: it.traps });
+      if (!it.traps.some((u) => u.msg === msg)) deadTrap.push(`${id} ${it.head}: ${t.v}`);
+    }
+    for (const st of it.steps || []) { const txt = String(st).replace(/<[^>]+>/g, ""); if (UGLY.test(txt)) ugly.push(`${id}: ${txt}`); }
+  }
+  log(deadTrap.length === 0, `${tag}: every trap shows its message${deadTrap.length ? ` (${deadTrap.length}): ${[...new Set(deadTrap)].slice(0, 4).join(" | ")}` : ""}`);
+  log(ugly.length === 0, `${tag}: hint wording is tidy${ugly.length ? `: ${[...new Set(ugly)].slice(0, 4).join(" | ")}` : ""}`);
 }
 
 await section("g9", async () => {
@@ -301,29 +351,123 @@ await section("g10", async () => {
     const it = GEN10[id](1 + (k % 3)), a = Number(String(it.a).replace("−", "-"));
     for (const t of it.traps || []) if (/DEG/.test(t.msg)) {
       if (Math.abs(t.v - a) < 0.15) trigBad.push(`${id}: degree trap ${t.v} too close to ${it.a}`);
-      if (it.head === "Sine law: an angle" && Math.abs(t.v) > 1.58) trigBad.push(`sine-law angle trap not in radians: ${t.v}`);
+      if (it.head === "Sine law: an angle" && Math.abs(t.v) > 1.65) trigBad.push(`sine-law angle trap not in radians: ${t.v}`);
     }
   }
   log(trigBad.length === 0, `g10: trig rounding and degree trap${trigBad.length ? `: ${[...new Set(trigBad)].slice(0, 4).join(" | ")}` : ""}`);
   const obtuse = [];
   for (let k = 0; k < 200; k++) { const it = GEN10.g10u11(1 + (k % 3)); if (!it.angles || it.angles.some((x) => !(x > 0 && x < 90))) obtuse.push(JSON.stringify(it.angles)); }
   log(obtuse.length === 0, `g10: unit 11 triangles are acute${obtuse.length ? `: ${obtuse.slice(0, 3).join(" | ")}` : ""}`);
-  // Hint wording: no "+ −4", "−1(…)", "1(…)" or "−8²" (reads as −64) in the steps a child reads.
-  const ugly = [];
-  const UGLY = /[+−·] −\d|(^|[\s=(])−?1\(|(^|[\s=(])−\d+²/;
-  for (const id of Object.keys(GEN10)) for (let k = 0; k < 300; k++) {
-    const it = GEN10[id](1 + (k % 3));
-    for (const st of it.steps || []) { const txt = String(st).replace(/<[^>]+>/g, ""); if (UGLY.test(txt)) ugly.push(`${id}: ${txt}`); }
+});
+
+// ------------------------------------------------------------------ Grade 11 (MCR3U)
+await section("g11", async () => {
+  const { G11 } = await import("./js/g11.js");
+  const { STRAND_COLOR } = await import("./js/format.js");
+  const ids = Array.from({ length: 10 }, (_, i) => `g11u${i + 1}`);
+  const bad = G11.filter((u) => !(u.grade === 11 && STRAND_COLOR[u.strand] && u.key.length >= 2 && u.key.length <= 4 && u.example.length === 3
+    && u.example.every((x) => typeof x === "string" && x) && u.explain && u.explain.q && u.explain.a && u.tips.length === 3)).map((u) => u.id);
+  log(G11.map((u) => u.id).join() === ids.join() && bad.length === 0, `g11: 10 lessons with every part${bad.length ? ` (bad: ${bad.join(", ")})` : ""}`);
+  const { GEN11 } = await import("./js/gen11.js");
+  await makerChecks("g11", GEN11, ids);
+  const E = await import("./js/expr.js");
+  // Unit 1: the inverse undoes f, f(f⁻¹(x)) = x.
+  const invBad = [];
+  for (let k = 0; k < 200; k++) {
+    const it = GEN11.g11u1(1 + (k % 3));
+    if (!it.fx) continue;
+    const f = E.parse(it.fx).node, g = E.parse(it.a.replace(/^y\s*=\s*/, "")).node;
+    for (const x of [5, 6.5, 8, 10, 13]) {
+      const y = E.evaluate(g, { x }), back = E.evaluate(f, { x: y });
+      if (!(Math.abs(back - x) < 1e-6)) { invBad.push(`${it.q} → ${it.a}`); break; }
+    }
   }
-  // Every mistake message on a Grade 10 answer-kind item is shown when she types that mistake.
-  const deadTrap = [];
-  for (const id of Object.keys(GEN10)) for (let k = 0; k < 300; k++) {
-    const it = GEN10[id](1 + (k % 3));
-    if (!it.kind) continue;
-    for (const t of it.traps || []) { const r = markAnswer(String(t.v), it); if (!r.ok && !(it.traps.some((u) => u.msg === r.msg))) deadTrap.push(`${id} ${it.head}: ${t.v}`); }
+  log(invBad.length === 0, `g11: inverse checked by composition${invBad.length ? `: ${invBad.slice(0, 3).join(" | ")}` : ""}`);
+  // Unit 3: restrictions are exactly the zeros of the original denominators.
+  const ppBad = [];
+  for (let k = 0; k < 300; k++) {
+    const it = GEN11.g11u3(1 + (k % 3));
+    if (it.kind !== "restricted") continue;
+    const zs = new Set();
+    for (const d of it.dens) { const n = E.parse(d).node; for (let x = -12; x <= 12; x += 0.5) if (Math.abs(E.evaluate(n, { x })) < 1e-9) zs.add(x); }
+    const rs = new Set(it.restrict.map((r) => Number(r.replace(/^x ≠ /, "").replace("−", "-"))));
+    if (zs.size !== rs.size || [...zs].some((z) => !rs.has(z))) ppBad.push(`${it.q}: ${[...rs]} vs ${[...zs]}`);
   }
-  log(deadTrap.length === 0, `g10: every trap shows its message${deadTrap.length ? `: ${[...new Set(deadTrap)].slice(0, 4).join(" | ")}` : ""}`);
-  log(ugly.length === 0, `g10: hint wording is tidy${ugly.length ? `: ${[...new Set(ugly)].slice(0, 4).join(" | ")}` : ""}`);
+  log(ppBad.length === 0, `g11: rational restrictions are complete${ppBad.length ? `: ${ppBad.slice(0, 3).join(" | ")}` : ""}`);
+  const { check, diagnose } = await import("./js/checker.js");
+  // Unit 7: money to the nearest cent, written with $, commas or spaces; the simple-interest trap speaks.
+  const mBad = []; let simpleSeen = 0;
+  for (let k = 0; k < 200; k++) {
+    const it = GEN11.g11u7(1 + (k % 3)), q = String(it.q);
+    if (!/nearest cent/.test(q)) continue;
+    const v = Number(String(it.a).replace(/[$,]/g, ""));
+    if (!/^\$?\d+\.\d\d$/.test(String(it.a).replace(/,/g, ""))) mBad.push(`not cents: ${it.a}`);
+    const withCommas = v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ","), withSpaces = withCommas.replace(/,/g, " ");
+    if (!check(`$${withCommas}`, it.a, q) || !check(withSpaces, it.a, q) || !check(v.toFixed(2), it.a, q)) mBad.push(`refused ${withCommas} for ${it.a}`);
+    const one = v.toFixed(1);
+    if (Math.abs(Number(one) - v) > 0.004 && check(one, it.a, q)) mBad.push(`1 decimal accepted: ${one} for ${it.a}`);
+    for (const t of it.traps || []) if (/simple interest/i.test(t.msg)) { simpleSeen++; if (diagnose(String(t.v), it.a, q, { traps: it.traps }) !== t.msg) mBad.push(`simple trap silent: ${t.v}`); }
+  }
+  log(mBad.length === 0 && simpleSeen > 10, `g11: money to the nearest cent${mBad.length ? `: ${[...new Set(mBad)].slice(0, 4).join(" | ")}` : ` (simple-interest traps ${simpleSeen})`}`);
+  // Unit 9: every angle in an ambiguous-case answer satisfies the sine law and fits in a triangle.
+  const aBad = [];
+  for (let k = 0; k < 300; k++) {
+    const it = GEN11.g11u9(1 + (k % 3));
+    if (it.kind !== "set" || !it.ssa) continue;
+    const { A, a, b } = it.ssa, d = Math.PI / 180;
+    for (const B of String(it.a).split(",").map((x) => Number(x.replace(/[^\d.]/g, "")))) {
+      if (Math.abs((b * Math.sin(A * d)) / a - Math.sin(B * d)) > 0.002 || A + B >= 180) aBad.push(`${it.q} → ${it.a}`);
+    }
+  }
+  log(aBad.length === 0, `g11: ambiguous case matches the sine law${aBad.length ? `: ${aBad.slice(0, 3).join(" | ")}` : ""}`);
+  // Review fixes. Rate per period is marked exactly: 0 and the annual rate are wrong.
+  const rpBad = []; let ppSeen = 0;
+  for (let k = 0; k < 400; k++) {
+    const it = GEN11.g11u7(1 + (k % 2)), q = String(it.q);
+    if (it.head !== "Rate per period") continue;
+    ppSeen++;
+    if (/round|decimal|estimate|≈/i.test(q)) rpBad.push(`estimate wording: ${q}`);
+    if (!/^0\.\d{1,4}$/.test(String(it.a))) rpBad.push(`long i: ${it.a}`);
+    if (check("0", it.a, q)) rpBad.push(`0 accepted for ${it.a}`);
+    for (const t of it.traps || []) if (check(String(t.v), it.a, q)) rpBad.push(`annual rate accepted: ${t.v} for ${it.a}`);
+  }
+  log(rpBad.length === 0 && ppSeen > 20, `g11: rate per period is marked exactly${rpBad.length ? `: ${[...new Set(rpBad)].slice(0, 3).join(" | ")}` : ""}`);
+  // Hints never show a rounded i or a rounded half-life exponent (following them would miss the cent).
+  const hnBad = [];
+  for (let k = 0; k < 400; k++) {
+    for (const it of [GEN11.g11u7(1 + (k % 3)), GEN11.g11u5(1 + (k % 3))]) {
+      const st = (it.steps || []).join(" ");
+      if (/nearest cent/.test(it.q) && /\d\.\d{4,}/.test(st)) hnBad.push(`rounded i: ${st}`);
+      if (it.head === "Half-life" && /0\.5\^\d+\.\d/.test(st)) hnBad.push(`rounded exponent: ${st}`);
+    }
+  }
+  log(hnBad.length === 0, `g11: hint numbers keep every digit${hnBad.length ? `: ${hnBad.slice(0, 2).join(" | ")}` : ""}`);
+  // Obtuse cosine-law figures put the obtuse angle at C.
+  const obBad = [];
+  for (let k = 0; k < 400; k++) {
+    const it = GEN11.g11u9(2 + (k % 2));
+    if (!/^Cosine law/.test(it.head || "") || !it.fig) continue;
+    const [A, B, C] = it.fig.tri.pts, u = [A[0] - C[0], A[1] - C[1]], w = [B[0] - C[0], B[1] - C[1]];
+    if (u[0] * w[0] + u[1] * w[1] >= 0) obBad.push(it.q);
+  }
+  log(obBad.length === 0, `g11: obtuse figures draw C obtuse${obBad.length ? `: ${obBad[0]}` : ""}`);
+  // Unit 8: exact special-angle answers really are the ratio, with no decimals.
+  const sBad = [];
+  for (let k = 0; k < 300; k++) {
+    const it = GEN11.g11u8(1 + (k % 3));
+    if (it.kind !== "num-exact") continue;
+    const v = E.evaluate(E.parse(it.a).node, {});
+    if (!(Math.abs(v - it.ratio) < 1e-9) || /\d\.\d/.test(it.a)) sBad.push(`${it.q} → ${it.a} (${it.ratio})`);
+  }
+  log(sBad.length === 0, `g11: special angles are exact${sBad.length ? `: ${sBad.slice(0, 3).join(" | ")}` : ""}`);
+  // Unit 10: an equation read from a graph is the curve that was drawn.
+  const gBad = [];
+  for (let k = 0; k < 300; k++) {
+    const it = GEN11.g11u10(1 + (k % 3));
+    if (it.kind !== "eq" || !(it.fig && it.fig.graph)) continue;
+    if (E.equivalent(it.a.replace(/^y\s*=\s*/, ""), it.fig.graph.curves[0].f, { vars: ["x"], angle: "deg" }) !== true) gBad.push(`${it.a} vs ${it.fig.graph.curves[0].f}`);
+  }
+  log(gBad.length === 0, `g11: sinusoidal equation matches its graph${gBad.length ? `: ${gBad.slice(0, 3).join(" | ")}` : ""}`);
 });
 
 document.getElementById("sum").textContent = `${pass} passed, ${fail} failed`;

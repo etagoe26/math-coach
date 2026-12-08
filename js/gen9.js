@@ -300,7 +300,7 @@ const G = {
     if (t === 1) {
       const m = nz(-5, 5), x1 = R(-5, 5), b = nz(-9, 9), y1 = m * x1 + b;
       return { q: `Find the equation of the line with slope ${int(m)} through (${int(x1)}, ${int(y1)}). Write it as y = mx + b.`, a: line(m, b), kind: "eq", form: "slope-intercept", vars: ["x", "y"], keys: ["="], head: "Equation from slope and a point",
-        steps: [`Substitute into y = mx + b: ${int(y1)} = ${int(m)}(${int(x1)}) + b.`, `b = ${int(y1)} − ${par(m * x1)} = ${int(b)}`, line(m, b)],
+        steps: [`Substitute into y = mx + b: ${int(y1)} = ${m === 1 ? "" : m === -1 ? MINUS : int(m)}(${int(x1)}) + b.`, `b = ${int(y1)} − ${par(m * x1)} = ${int(b)}`, line(m, b)],
         traps: [{ v: line(m, y1), msg: "b is the y-intercept, not the y-value of the point: solve for b." }] };
     }
     if (t === 2) {
@@ -323,7 +323,7 @@ const G = {
       const m = nz(-5, 5), c = nz(-9, 9), px = R(-5, 5), b = nz(-9, 9), py = m * px + b;
       if (b === c) return G.g9u7(tier);
       return { q: `Find the equation of the line parallel to y = ${lin(m, c)} that passes through (${int(px)}, ${int(py)}).`, a: line(m, b), kind: "eq", form: "slope-intercept", vars: ["x", "y"], keys: ["="], head: "Parallel lines",
-        steps: [`Parallel lines have the same slope: m = ${int(m)}.`, `${int(py)} = ${int(m)}(${int(px)}) + b, so b = ${int(b)}.`, line(m, b)],
+        steps: [`Parallel lines have the same slope: m = ${int(m)}.`, `${int(py)} = ${m === 1 ? "" : m === -1 ? MINUS : int(m)}(${int(px)}) + b, so b = ${int(b)}.`, line(m, b)],
         traps: [{ v: line(m, c), msg: "That's the same line. A parallel line has the same slope but goes through the new point." }] };
     }
     const m = nz(-3, 3), b = nz(-4, 4);
