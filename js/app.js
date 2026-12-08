@@ -6,6 +6,8 @@ import { G9 } from "./g9.js";
 import { GEN9 } from "./gen9.js";
 import { G10 } from "./g10.js";
 import { GEN10 } from "./gen10.js";
+import { G11 } from "./g11.js";
+import { GEN11 } from "./gen11.js";
 import { PATHS, progress, isOpen, refreshUnlocks, unitOpen, devUnlock, pathOf, pathById, REQUIRED_LEVEL } from "./paths.js";
 import { TIER_LABEL, startTier, afterSession, afterConfidence, afterReview, isDue, unitWeight, weightedPick } from "./adapt.js";
 import { fmt, esc, STRAND_COLOR, shuffle } from "./format.js";
@@ -24,7 +26,7 @@ import {
 // Every unit the app has; openAll() is the ones she can use now (high-school courses stay locked
 // until the course before is done: see paths.js).
 // High-school courses: lessons and question makers per path id (paths.js holds the locks).
-const COURSES = { g9: { units: G9, makers: GEN9 }, g10: { units: G10, makers: GEN10 } };
+const COURSES = { g9: { units: G9, makers: GEN9 }, g10: { units: G10, makers: GEN10 }, g11: { units: G11, makers: GEN11 } };
 const HS = PATHS.filter((p) => COURSES[p.id]); // in order: g9, g10, ...
 const EVERY = [...FOUNDATIONS, ...G8, ...HS.flatMap((p) => COURSES[p.id].units)];
 const byId = Object.fromEntries(EVERY.map((u) => [u.id, u]));

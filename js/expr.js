@@ -3,6 +3,7 @@
 // values. Pure: no DOM, no network. Used by answers.js (marking) and the live preview under the box.
 
 const FUNCS = ["sqrt", "sin", "cos", "tan", "log", "ln", "abs"];
+const TRIG = ["sin", "cos", "tan"];
 const isLetter = (c) => /[a-zα-ωθ]/i.test(c);
 const isDigit = (c) => c >= "0" && c <= "9";
 
@@ -38,6 +39,7 @@ function tokenize(src) {
       continue;
     }
     if (c === "²" || c === "³") { push("op", "^", i); push("num", c === "²" ? 2 : 3, i); i++; continue; }
+    if (c === "°") { i++; continue; } // "30°" is just 30: angles are already in degrees
     if (c === "±") { push("op", "±", i); i++; continue; } // only shown in the preview: it never evaluates
     if ("+-−–—".includes(c)) { push("op", c === "+" ? "+" : "-", i); i++; continue; }
     if (c === "*" && s[i + 1] === "*") { push("op", "^", i); i += 2; continue; }
@@ -135,9 +137,20 @@ export function parse(src) {
     }
     if (t.t === "fn") {
       p++;
+      const trig = TRIG.includes(t.v);
+      // "sin²x", "sin^2 x": the power belongs to the function, (sin x)².
+      let pw = null;
+      if (trig && peek() && peek().t === "op" && peek().v === "^") { p++; pw = atom(); }
       // A function takes a bracket, or (with no bracket) the next number, letter or power: "sin 30", "√x".
-      const a = peek() && peek().t === "lp" ? atom() : power();
-      return { t: "fn", f: t.v, a };
+      // sin, cos and tan without a bracket take the whole product after them, as in textbooks:
+      // "sin 2x" is sin(2x) and "sin 2(x − 30)" is sin(2(x − 30)); another function ends it ("sin x cos x").
+      const br = peek() && peek().t === "lp";
+      let a = br ? atom() : power();
+      if (trig && !br) {
+        while (startsAtom(peek()) && peek().t !== "fn" && peek().t !== "num" && peek().t !== "bar") a = { t: "op", op: "*", a, b: power(), implicit: true };
+      }
+      const f = { t: "fn", f: t.v, a };
+      return pw ? { t: "op", op: "^", a: f, b: pw } : f;
     }
     fail(t.t === "rp" ? "There's an extra closing bracket" : "Something is missing here", t.at);
   }

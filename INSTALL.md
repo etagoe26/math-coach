@@ -90,7 +90,7 @@ The app has a built-in coach. It's not AI and it doesn't go online: every messag
 
 ### Grades 9 and up
 
-Grade 9 shows on Home as a locked tile with how many Grade 8 units are done. It opens by itself once **every Grade 8 unit is at Level 3 or higher**, with a short "Grade 9 is open!" message, and it stays open after that. Grade 10 works the same way: its locked tile appears once Grade 9 is open, and it opens when every Grade 9 unit is at Level 3 or higher. There is no override. Answers can be typed in any correct form; the row of math keys under the answer box gives x, ², ^, √, π and brackets, and the preview shows how the app reads the answer.
+Grade 9 shows on Home as a locked tile with how many Grade 8 units are done. It opens by itself once **every Grade 8 unit is at Level 3 or higher**, with a short "Grade 9 is open!" message, and it stays open after that. Grade 10 works the same way: its locked tile appears once Grade 9 is open, and it opens when every Grade 9 unit is at Level 3 or higher. Grade 11 follows Grade 10 the same way. There is no override. Answers can be typed in any correct form; the row of math keys under the answer box gives x, ², ^, √, π and brackets, and the preview shows how the app reads the answer.
 
 ### Using the S Pen
 
