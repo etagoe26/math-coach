@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>High-school tests</title>
+<style>body{font:14px system-ui;margin:20px} .f{color:#c0392b} .p{color:#2e8b57}</style></head>
+<body>
+<h1>High-school tests (expression checker, graphs, locks, Grade 9)</h1>
+<p id="sum">Running tests…</p>
+<script>
+  const showErr = (msg) => { const s = document.getElementById("sum"); s.className = "f"; s.textContent = "Test page error: " + msg; };
+  window.addEventListener("error", (e) => showErr(e.message + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : "")));
+  window.addEventListener("unhandledrejection", (e) => showErr(String(e.reason && e.reason.message || e.reason)));
+</script>
+<ul id="out"></ul>
+<script type="module">
+const out = document.getElementById("out");
+let pass = 0, fail = 0;
+function log(ok, msg) {
+  const li = document.createElement("li");
+  li.className = ok ? "p" : "f";
+  li.textContent = (ok ? "✓ " : "✗ ") + msg;
+  out.appendChild(li);
+  ok ? pass++ : fail++;
+}
+// Each section loads its own modules, so a missing module fails that section only.
+async function section(name, fn) {
+  try { await fn(); } catch (err) { log(false, `${name}: section crashed: ${err && err.message || err}`); }
+}
+const near = (a, b) => Math.abs(a - b) < 1e-9;
+
+// ------------------------------------------------------------------ expr
+await section("expr", async () => {
+  const E = await import("./js/expr.js");
+  const basics = ["2x+3", "x^2-5x+6", "3(x+1)", "(x+1)(x−2)", "2πr", "√(x+1)", "√x", "sin(30)", "sin 30", "log(100)", "ln e", "|x−3|", "x²+x³", "1/2x", "−x", "2.5x", "x/2"];
+  const bad = basics.filter((s) => !E.parse(s).ok);
+  log(bad.length === 0, `expr: parses basics${bad.length ? ` (failed: ${bad.join(" | ")})` : ""}`);
+  const ev = (s, env = {}, o) => E.evaluate(E.parse(s).node, env, o);
+  log(ev("2x^2", { x: 3 }) === 18 && near(ev("1/2x", { x: 4 }), 2) && ev("-x^2", { x: 3 }) === -9 && ev("2^-1") === 0.5,
+    "expr: implicit multiplication and precedence");
+  log(near(ev("sin(30)"), 0.5) && near(ev("sin(π/6)", {}, { angle: "rad" }), 0.5), "expr: degrees by default");
+  const pairs = [["x2+1", "x^2+1"], ["X^2", "x^2"], ["2 * x", "2×x"], ["2·x", "2x"], ["−3x", "-3x"], ["x^2+x−6 =", "x^2+x-6"]];
+  const badPairs = pairs.filter(([a, b]) => E.equivalent(a, b) !== true);
+  log(badPairs.length === 0, `expr: tablet typing variants${badPairs.length ? ` (failed: ${badPairs.map((p) => p.join(" vs ")).join(" | ")})` : ""}`);
+  let threw = false, r1, r2, r3;
+  try { r1 = E.parse("2x+"); r2 = E.parse("((x"); r3 = E.parse("x$y"); } catch { threw = true; }
+  log(!threw && r1.ok === false && r1.at === 3 && r2.ok === false && r3.ok === false, `expr: unreadable input (2x+ stops at ${r1 && r1.at})`);
+  log(E.equivalent("(x+3)(x−2)", "x^2+x−6") === true && E.equivalent("(x+3)(x+2)", "x^2+x−6") === false
+    && E.equivalent("2(x+1)", "2x+2") === true && E.equivalent("x^2", "2x") === false, "expr: equivalence");
+  log(E.equivalent("(x^2-1)/(x-1)", "x+1") === true && E.equivalent("√(x-5)", "√(x-5)") === true && E.equivalent("log(x)", "ln(x)") === false
+    && E.equivalent("√(x^2)", "x") === false, "expr: undefined points skipped");
+  let h3;
+  try { h3 = E.toHtml("2x+"); } catch { h3 = null; }
+  log(E.toHtml("x^2").includes("<sup>2</sup>") && E.toHtml("√(x+1)").includes('class="rad"') && h3 === "2x+" && E.toHtml("y=2x^2").includes("<sup>2</sup>"), "expr: toHtml");
+});
+
+// ------------------------------------------------------------------ answers
+await section("answers", async () => {
+  const A = await import("./js/answers.js");
+  const M = (g, item, extra) => A.markAnswer(g, item, extra);
+  const fac = { kind: "expr", a: "(x+3)(x−2)", form: "factored" };
+  const w = M("x^2+x−6", fac);
+  log(M("(x−2)(x+3)", fac).ok && !w.ok && w.form === "wrong-form" && w.msg === A.FORM_MSG.factored
+    && !M("(x+3)(x+2)", fac).ok && M("(x+3)(x+2)", fac).form === "ok"
+    && M("(x+3)(x−2)", { kind: "expr", a: "x^2+x−6", form: "expanded" }).form === "wrong-form"
+    && M("3x+2x+2", { kind: "expr", a: "5x+2", form: "simplified" }).form === "wrong-form"
+    && M("2+5x", { kind: "expr", a: "5x+2", form: "simplified" }).ok, "answers: expr and forms");
+  const si = { kind: "eq", a: "y = 2x + 3", form: "slope-intercept" };
+  const set = { kind: "set", a: "x = 2, x = −3" };
+  const vx = { kind: "expr", a: "2(x−1)^2+3", form: "vertex" };
+  const u = [
+    M("−(x−2)(x+1)", { kind: "expr", a: "(2−x)(x+1)", form: "factored" }).ok,
+    M("y=3+2x", si).ok, M("2x−y+3=0", si).form === "wrong-form",
+    M("x=−3, x=2", set).ok, M("−3, 2", set).ok, M("x = 2 or x = −3", set).ok, !M("x = 2", set).ok,
+    M("2(x−1)²+3", vx).ok, M("2x^2−4x+5", vx).form === "wrong-form",
+  ];
+  log(u.every(Boolean), `answers: unusual correct forms ${JSON.stringify(u)}`);
+  const eq = { kind: "eq", a: "y = 2x + 3" };
+  log(M("y=2x+3", eq).ok && M("2y=4x+6", eq).ok && !M("y=2x−3", eq).ok, "answers: eq kind");
+  const pt = { kind: "point", a: "(3, −2)" }, vec = { kind: "vector", a: "[1, 2, −3]" };
+  log(M("(3,-2)", pt).ok && !M("(−2,3)", pt).ok && M("(1,2,−3)", vec).ok && M("i + 2j − 3k", vec).ok && !M("[1,2,3]", vec).ok, "answers: point and vector");
+  const ex = { kind: "num-exact", a: "3√2" }, ex2 = M("4.2426", ex);
+  log(M("√18", ex).ok && !ex2.ok && ex2.form === "wrong-form" && ex2.msg === A.FORM_MSG.exact && M("4/6", { kind: "num-exact", a: "2/3" }).ok, "answers: num-exact");
+  const iv = { kind: "interval", a: "(−∞, 3]" }, iv2 = { kind: "interval", a: "[−2, 5) ∪ (7, ∞)" };
+  const ivr = [M("x ≤ 3", iv).ok, M("x<=3", iv).ok, M("{x ∈ R | x ≤ 3}", iv).ok, !M("(−∞, 3)", iv).ok, M("(7, ∞) ∪ [−2, 5)", iv2).ok, M("−2 ≤ x < 5 or x > 7", iv2).ok];
+  log(ivr.every(Boolean), `answers: interval ${JSON.stringify(ivr)}`);
+  const rs = { kind: "restricted", a: "x+1", restrict: ["x ≠ 1"] };
+  const miss = M("x+1", rs, { restrict: "" });
+  log(M("x+1", rs, { restrict: "x≠1" }).ok && !miss.ok && miss.msg === "Don't forget the restriction: which x-values make the original denominator zero?"
+    && !M("x+1", rs, { restrict: "x ≠ −1" }).ok, "answers: restricted");
+  const ln = { kind: "line3d", a: "r = (1,2,3) + t(2,0,−1)" }, pl = { kind: "plane", a: "2x − y + z − 4 = 0" };
+  const lr = [M("x=1+2t, y=2, z=3−t", ln).ok, M("r=(3,2,2)+s(−4,0,2)", ln).ok, !M("r=(1,2,3)+t(1,0,−1)", ln).ok, M("4x−2y+2z=8", pl).ok, !M("4x−2y+2z=4", pl).ok];
+  log(lr.every(Boolean), `answers: line3d and plane ${JSON.stringify(lr)}`);
+  const tr = { kind: "expr", a: "x^2+6x+9", traps: [{ v: "x^2+9", msg: "(x + 3)² isn't x² + 9: don't forget the middle term 2·3·x." }] };
+  const trr = M("x²+9", tr);
+  log(!trr.ok && trr.msg === tr.traps[0].msg, "answers: traps");
+  // v17 final review
+  const simp = (a) => ({ a, kind: "expr", form: "simplified", vars: ["x"] });
+  const rq = [M("(2x^5)^3", simp("8x^15")).form, M("(12x^7)/(3x^2)", simp("4x^5")).form, M("(12x^7) ÷ (3x^2)", simp("4x^5")).form, M("8x^15", simp("8x^15")).ok, M("4x^5", simp("4x^5")).ok];
+  log(rq[0] === "wrong-form" && rq[1] === "wrong-form" && rq[2] === "wrong-form" && rq[3] && rq[4], `answers: retyped question is not simplified ${JSON.stringify(rq)}`);
+  const mx = M("−1 2/3", { a: "−5/3", kind: "expr", vars: [] }), mx2 = M("2 3/4", { a: "11/4", kind: "expr", vars: [] }), sp2 = M("2x 3", { a: "6x", kind: "expr" });
+  log(mx.ok && mx2.ok && !sp2.ok && !!sp2.unreadable, `answers: mixed numbers read as mixed numbers ${JSON.stringify([mx.ok, mx2.ok, sp2])}`);
+  const rg = ["between 6 and 7", "6-7", "6 – 7", "6 to 7", "6, 7", "6 and 7"].map((g) => M(g, { a: "6, 7", kind: "set" }).ok);
+  log(rg.every(Boolean) && !M("7-8", { a: "6, 7", kind: "set" }).ok, `answers: natural range answers ${JSON.stringify(rg)}`);
+  const chars = "x y ² ^ √ π ( ) / − + 1 2 3 . , = ≤ ∞ ∪ [ ] | sin".split(" ");
+  let threw = 0;
+  for (let k = 0; k < 200; k++) {
+    let s = ""; for (let j = 0; j < 1 + (k % 9); j++) s += chars[(k * 7 + j * 13) % chars.length];
+    for (const kind of A.KINDS) { try { const r = A.markAnswer(s, { kind, a: "x+1", restrict: ["x ≠ 1"] }, { restrict: s }); if (typeof r !== "object") threw++; } catch { threw++; } }
+  }
+  log(threw === 0, `answers: never throws (${threw} problems)`);
+  log(M("(x+1)(x+2)·1", { kind: "expr", a: "(x+1)(x+2)", form: "factored" }).ok, "answers: undecidable form accepts");
+  const cf = { kind: "expr", a: "3(2x+3)", form: "factored" }, cf2 = { kind: "expr", a: "2x(2x−5)", form: "factored" };
+  log(M("3(2x+3)", cf).ok && M("6x+9", cf).form === "wrong-form" && M("1(6x+9)", cf).form === "wrong-form" && M("2x(2x−5)", cf2).ok
+    && M("x(4x−10)", cf2).form === "wrong-form" && M("2(2x^2−5x)", cf2).form === "wrong-form", "answers: common factor must be taken out fully");
+  log(M("x = 3", { kind: "set", a: "x = 4", traps: [{ v: 3, msg: "sign" }] }).msg === "sign", "answers: numeric trap on a solution set");
+});
+
+// ------------------------------------------------------------------ graph
+await section("graph", async () => {
+  const F = await import("./js/figures.js");
+  const g = F.graph({ x: [-5, 5], y: [-5, 5], curves: [{ f: "2x+1" }] });
+  log(g.startsWith("<svg") && (g.match(/<path/g) || []).length === 1 && g.includes(">5<") && g.includes(">−5<"), "graph: svg basics");
+  const h = F.graph({ x: [-5, 5], y: [-5, 5], curves: [{ f: "1/x" }] });
+  const d = (h.match(/<path[^>]* d="([^"]*)"/) || [])[1] || "";
+  log((d.match(/M/g) || []).length >= 2, "graph: breaks at asymptote");
+  const s = { x: [-5, 5], y: [-5, 5], curves: [{ f: "x" }] };
+  const c = F.graphChoices([s, s, s, s]);
+  log(["A", "B", "C", "D"].every((L) => c.includes(`data-choice="${L}"`)) && (c.match(/data-choice=/g) || []).length === 4, "graph: choices");
+});
+
+// ------------------------------------------------------------------ paths (locks)
+await section("paths", async () => {
+  const P = await import("./js/paths.js");
+  const g8 = P.G8_IDS;
+  const lv = (m) => (id) => m[id] ?? 0;
+  const almost = Object.fromEntries(g8.map((id) => [id, 3])); almost.g8u17 = 2;
+  const pr = P.progress("g9", lv(almost));
+  const u1 = {};
+  log(g8.length === 17 && pr.done === 16 && pr.total === 17 && pr.missing.join() === "g8u17" && P.refreshUnlocks(u1, lv(almost), "2026-12-07").length === 0 && !u1.g9,
+    "paths: grade 9 locked until all of Grade 8 is at level 3");
+  const all3 = Object.fromEntries(g8.map((id) => [id, 3]));
+  const u2 = {};
+  const opened = P.refreshUnlocks(u2, lv(all3), "2026-12-07");
+  log(opened.join() === "g9" && u2.g9 === "2026-12-07", "paths: opens when every Grade 8 unit is at level 3");
+  log(P.isOpen("g9", u2, false) === true && P.refreshUnlocks(u2, lv({}), "2026-12-08").length === 0 && u2.g9 === "2026-12-07", "paths: stays open");
+  const u3 = {};
+  log(P.refreshUnlocks(u3, lv(Object.fromEntries(g8.map((id) => [id, 4]))), "2026-12-07").join() === "g9", "paths: old backup with Grade 8 done opens Grade 9");
+  log(P.devUnlock({ hostname: "localhost", search: "?dev=unlock" }) === true && P.devUnlock({ hostname: "etagoe26.github.io", search: "?dev=unlock" }) === false
+    && P.devUnlock({ hostname: "127.0.0.1", search: "" }) === false, "paths: dev unlock only on localhost");
+  log(P.unitOpen("g9u3", {}, false) === false && P.unitOpen("g8u3", {}, false) === true && P.unitOpen("F2", {}, false) === true
+    && P.unitOpen("g9u3", { g9: "2026-12-07" }, false) === true && P.unitOpen("g9u3", {}, true) === true && P.pathOf("g9u3") === "g9" && P.pathOf("g8u1") === null,
+    "paths: locked units filtered");
+  log(P.REQUIRED_LEVEL === 3 && P.PATHS[0].units.length === 12 && P.PATHS[0].code === "MTH1W" && P.needIds("g9").length === 17, "paths: registry");
+});
+
+// ------------------------------------------------------------------ Grade 9 lessons and makers
+await section("g9", async () => {
+  const { G9 } = await import("./js/g9.js");
+  const { GEN9 } = await import("./js/gen9.js");
+  const { markAnswer } = await import("./js/answers.js");
+  const { check, plain } = await import("./js/checker.js");
+  const { graph } = await import("./js/figures.js");
+  const Q = await import("./js/quiz.js");
+  const STRANDS = ["Number", "Algebra", "Data", "Geometry & Measurement", "Financial Literacy"];
+  log(G9.length === 12 && G9.every((u) => u.key.length >= 2 && u.key.length <= 4 && u.example.length === 3 && u.explain.q && u.explain.a && u.tips.length === 3),
+    "g9: 12 units with all lesson parts");
+  log(G9.every((u, i) => u.id === `g9u${i + 1}` && u.num === i + 1 && STRANDS.includes(u.strand)), "g9: ids and strands");
+  const ids = Object.keys(GEN9);
+  log(ids.length === 12 && ids.every((id, i) => id === `g9u${i + 1}`), "g9: a maker for every unit");
+  const qs = (x) => JSON.stringify(x.q);
+  const ownBad = [], trapBad = [], small = [], graphBad = [], crash = [];
+  for (const id of ids) {
+    const seen = new Set();
+    for (let k = 0; k < 300; k++) {
+      let it;
+      try { it = GEN9[id](1 + (k % 3)); } catch (e) { crash.push(`${id}: ${e.message}`); continue; }
+      seen.add(qs(it));
+      if (k >= 150) continue;
+      const ok = it.kind ? markAnswer(it.a, it, { restrict: (it.restrict || []).join(", ") }).ok
+        : check(plain(it.a), it.a, typeof it.q === "string" ? it.q : "", { strict: it.strict, approx: true });
+      if (!ok) ownBad.push(`${id}: ${plain(typeof it.q === "string" ? it.q : it.q.prompt).slice(0, 50)} → ${it.a}`);
+      for (const tr of it.traps || []) {
+        const hit = it.kind ? markAnswer(String(tr.v), it).ok : check(String(tr.v), it.a, typeof it.q === "string" ? it.q : "", { strict: it.strict, approx: true });
+        if (hit) trapBad.push(`${id}: trap ${tr.v} = answer ${it.a}`);
+      }
+      const gs = [...(it.fig && it.fig.graph ? [it.fig.graph] : []), ...((it.choices || []).filter((c) => c && c.graph).map((c) => c.graph))];
+      for (const g of gs) if (!graph(g).startsWith("<svg")) graphBad.push(id);
+      if (it.choices && !"ABCD".slice(0, it.choices.length).includes(it.a)) ownBad.push(`${id}: choice answer ${it.a}`);
+    }
+    if (seen.size < Q.MIN_BANK) small.push(`${id} (${seen.size})`);
+  }
+  log(crash.length === 0, `g9: makers never crash${crash.length ? `: ${[...new Set(crash)].slice(0, 4).join(" | ")}` : ""}`);
+  log(small.length === 0, `g9: bank size at least ${Q.MIN_BANK}${small.length ? `: ${small.join(", ")}` : ""}`);
+  log(ownBad.length === 0, `g9: model answers pass their own check${ownBad.length ? ` (${ownBad.length}): ${[...new Set(ownBad)].slice(0, 5).join(" | ")}` : ""}`);
+  log(trapBad.length === 0, `g9: no trap equals the answer${trapBad.length ? ` (${trapBad.length}): ${[...new Set(trapBad)].slice(0, 5).join(" | ")}` : ""}`);
+  log(graphBad.length === 0, "g9: graph items render");
+  const same = ids.filter((id) => {
+    const a = new Set(), b = new Set();
+    for (let k = 0; k < 100; k++) { a.add(qs(GEN9[id](1))); b.add(qs(GEN9[id](3))); }
+    return [...a].every((x) => b.has(x)) && [...b].every((x) => a.has(x));
+  });
+  log(same.length === 0, `g9: tiers differ${same.length ? `: ${same.join(", ")}` : ""}`);
+  const reps = ids.map((id) => [id, 100 - new Set(Q.buildTest([id], 100, (u, t) => ({ unitId: u, ...GEN9[u](t) })).map(qs)).size]).filter(([, r]) => r > 0);
+  const wholeFrac = [];
+  for (let k = 0; k < 3000; k++) { const it = GEN9.g9u1(1); const m = String(it.q).match(/contains (\d+)\/(\d+)\?/); if (m && (+m[1] % +m[2] === 0)) wholeFrac.push(m[0]); }
+  log(wholeFrac.length === 0, `g9: number-set fractions are never whole numbers${wholeFrac.length ? ` (${wholeFrac.slice(0, 3).join(", ")})` : ""}`);
+  const C = await import("./js/checker.js");
+  log(!C.check("67.75", "$67.80", "Round to the nearest cent.") && C.check("67.80", "$67.80", "Round to the nearest cent.") && C.check("67.8", "$67.80", "Round to the nearest cent.") && C.check("2.4", "2.36", "Round to 1 decimal place."), "checker: nearest cent means the exact cent");
+  log(reps.length === 0, `g9: 100-question test has no repeats${reps.length ? `: ${reps.map(([i, r]) => `${i} (${r})`).join(", ")}` : ""}`);
+});
+
+document.getElementById("sum").textContent = `${pass} passed, ${fail} failed`;
+document.getElementById("sum").className = fail ? "f" : "p";
+window.TEST_RESULT = { pass, fail, failures: [...out.querySelectorAll(".f")].map((x) => x.textContent) };
+</script>
+</body>
+</html>

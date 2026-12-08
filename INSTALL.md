@@ -88,6 +88,10 @@ The app has a built-in coach. It's not AI and it doesn't go online: every messag
 - **It praises streaks and effort,** and suggests a calmer plan when she's stuck.
 - **On Home,** a daily goal of 10 questions, badges, and "Your next step" always show her what to do.
 
+### Grade 9
+
+Grade 9 shows on Home as a locked tile with how many Grade 8 units are done. It opens by itself once **every Grade 8 unit is at Level 3 or higher**, with a short "Grade 9 is open!" message, and it stays open after that. Grade 9 answers can be typed in any correct form; the row of math keys under the answer box gives x, ², ^, √, π and brackets, and the preview shows how the app reads the answer.
+
 ### Using the S Pen
 
 - She can write anywhere there's a writing area: the notebook, unit notes, and the ✏️ Scratchpad in practice.

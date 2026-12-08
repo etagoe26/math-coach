@@ -1,4 +1,7 @@
-// Diagrams used by Grade 8 questions, drawn as SVG so they stay sharp on any tablet.
+// Diagrams used by questions, drawn as SVG so they stay sharp on any tablet: fixed Grade 8 figures,
+// plus graph(spec) for high-school coordinate graphs (lines, curves, points, scatter plots, vectors).
+
+import { parse, evaluate } from "./expr.js";
 
 export function transversal() {
   const lab = (x, y, t, red) =>
@@ -32,3 +35,84 @@ export function grid() {
 }
 
 export const FIGURES = { transversal, grid };
+
+// ------------------------------------------------------------------ coordinate graphs
+const COLORS = ["#1a4fd1", "#c0392b", "#2e8b57", "#8e44ad"];
+const minus = (n) => String(Math.round(n * 1000) / 1000).replace("-", "−");
+const escT = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+/**
+ * A coordinate graph as an SVG string (320 × 320). spec = { x: [min, max], y: [min, max], step?,
+ * curves?: [{ f: "2x+1", color?, dash?, domain?: [a, b] }], points?: [{ x, y, label? }],
+ * segments?: [{ from: [x, y], to: [x, y] }], vectors?: [{ from, to, label? }],
+ * asymptotes?: [{ x } | { y }], scatter?: [[x, y], ...], angle?: "deg" | "rad" }
+ */
+export function graph(spec) {
+  const W = 320, P = 26;
+  const [x0, x1] = spec.x, [y0, y1] = spec.y;
+  const sx = (x) => P + ((x - x0) / (x1 - x0)) * (W - 2 * P);
+  const sy = (y) => W - P - ((y - y0) / (y1 - y0)) * (W - 2 * P);
+  const step = spec.step || Math.max(1, Math.round((x1 - x0) / 10));
+  const ystep = spec.ystep || spec.step || Math.max(1, Math.round((y1 - y0) / 10));
+  let g = "";
+  // grid and tick labels
+  for (let x = Math.ceil(x0 / step) * step; x <= x1 + 1e-9; x += step) {
+    g += `<line x1="${sx(x)}" y1="${sy(y0)}" x2="${sx(x)}" y2="${sy(y1)}" stroke="#dde3ec" stroke-width="0.8"/>`;
+    if (Math.abs(x) > 1e-9) g += `<text x="${sx(x)}" y="${Math.min(W - 6, Math.max(12, sy(0) + 13))}" font-size="10" text-anchor="middle" fill="#1f2a44">${minus(x)}</text>`;
+  }
+  for (let y = Math.ceil(y0 / ystep) * ystep; y <= y1 + 1e-9; y += ystep) {
+    g += `<line x1="${sx(x0)}" y1="${sy(y)}" x2="${sx(x1)}" y2="${sy(y)}" stroke="#dde3ec" stroke-width="0.8"/>`;
+    if (Math.abs(y) > 1e-9) g += `<text x="${Math.min(W - 4, Math.max(14, sx(0) - 4))}" y="${sy(y) + 3.5}" font-size="10" text-anchor="end" fill="#1f2a44">${minus(y)}</text>`;
+  }
+  // axes (at 0 when 0 is on the graph, else along the edge)
+  const ax = x0 <= 0 && x1 >= 0 ? sx(0) : sx(x0), ay = y0 <= 0 && y1 >= 0 ? sy(0) : sy(y0);
+  g += `<line x1="${sx(x0)}" y1="${ay}" x2="${sx(x1)}" y2="${ay}" stroke="#1f2a44" stroke-width="1.6"/>`;
+  g += `<line x1="${ax}" y1="${sy(y0)}" x2="${ax}" y2="${sy(y1)}" stroke="#1f2a44" stroke-width="1.6"/>`;
+  g += `<text x="${W - 12}" y="${ay - 5}" font-size="12" font-style="italic">${escT(spec.xLabel || "x")}</text>`;
+  g += `<text x="${ax + 5}" y="14" font-size="12" font-style="italic">${escT(spec.yLabel || "y")}</text>`;
+  for (const a of spec.asymptotes || []) {
+    if ("x" in a) g += `<line x1="${sx(a.x)}" y1="${sy(y0)}" x2="${sx(a.x)}" y2="${sy(y1)}" stroke="#8a96a8" stroke-width="1.2" stroke-dasharray="5 4"/>`;
+    else g += `<line x1="${sx(x0)}" y1="${sy(a.y)}" x2="${sx(x1)}" y2="${sy(a.y)}" stroke="#8a96a8" stroke-width="1.2" stroke-dasharray="5 4"/>`;
+  }
+  // curves: sampled at 200 points, broken where undefined or where they jump across the window
+  (spec.curves || []).forEach((c, ci) => {
+    const r = parse(c.f);
+    if (!r.ok) return;
+    const [a, b] = c.domain || [x0, x1];
+    let d = "", pen = false, prev = null;
+    const span = y1 - y0;
+    for (let k = 0; k <= 200; k++) {
+      const x = a + ((b - a) * k) / 200;
+      const y = evaluate(r.node, { x }, { angle: spec.angle || "deg" });
+      const off = !Number.isFinite(y) || y < y0 - span || y > y1 + span;
+      if (off || (prev !== null && Math.abs(y - prev) > span)) { pen = false; prev = off ? null : y; if (off) continue; }
+      const cy = Math.max(-W, Math.min(2 * W, sy(y)));
+      d += `${pen ? "L" : "M"}${sx(x).toFixed(1)} ${cy.toFixed(1)}`;
+      pen = true; prev = y;
+    }
+    if (d) g += `<path fill="none" stroke="${c.color || COLORS[ci % COLORS.length]}" stroke-width="2.4"${c.dash ? ' stroke-dasharray="6 4"' : ""} d="${d}"/>`;
+  });
+  for (const s of spec.segments || []) g += `<line x1="${sx(s.from[0])}" y1="${sy(s.from[1])}" x2="${sx(s.to[0])}" y2="${sy(s.to[1])}" stroke="${s.color || COLORS[0]}" stroke-width="2.4"/>`;
+  for (const v of spec.vectors || []) {
+    const [ax1, ay1, bx, by] = [sx(v.from[0]), sy(v.from[1]), sx(v.to[0]), sy(v.to[1])];
+    const ang = Math.atan2(by - ay1, bx - ax1), h = 9;
+    const p1 = [bx - h * Math.cos(ang - 0.4), by - h * Math.sin(ang - 0.4)], p2 = [bx - h * Math.cos(ang + 0.4), by - h * Math.sin(ang + 0.4)];
+    g += `<line x1="${ax1}" y1="${ay1}" x2="${bx}" y2="${by}" stroke="${v.color || COLORS[1]}" stroke-width="2.4"/>`;
+    g += `<polygon points="${bx},${by} ${p1.join(",")} ${p2.join(",")}" fill="${v.color || COLORS[1]}"/>`;
+    if (v.label) g += `<text x="${(ax1 + bx) / 2 + 6}" y="${(ay1 + by) / 2 - 6}" font-size="12" font-weight="700">${escT(v.label)}</text>`;
+  }
+  for (const [x, y] of spec.scatter || []) g += `<circle cx="${sx(x)}" cy="${sy(y)}" r="3.6" fill="#1f2a44"/>`;
+  for (const pt of spec.points || []) {
+    g += `<circle cx="${sx(pt.x)}" cy="${sy(pt.y)}" r="4.2" fill="${pt.open ? "#fff" : "#c0392b"}" stroke="#c0392b" stroke-width="1.6"/>`;
+    if (pt.label) g += `<text x="${sx(pt.x) + 7}" y="${sy(pt.y) - 7}" font-size="12" font-weight="700" fill="#c0392b">${escT(pt.label)}</text>`;
+  }
+  return `<svg class="graph" viewBox="0 0 ${W} ${W}" role="img" aria-label="${escT(spec.label || "Coordinate graph")}">${g}</svg>`;
+}
+
+/** Four graphs to pick from, labelled A–D. */
+export function graphChoices(specs) {
+  return `<div class="choice-grid">${specs.map((s, i) => {
+    const L = "ABCD"[i];
+    return `<button type="button" class="choice" data-choice="${L}"><span class="choice-letter">${L}</span>${graph(s)}</button>`;
+  }).join("")}</div>`;
+}

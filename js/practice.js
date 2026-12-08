@@ -2,7 +2,9 @@
 // Items: {key?, unitId, q, a, strict?, self?, head?, fig?}
 import { check, isSelfCheck, plain, diagnose, formNudge } from "./checker.js";
 import { fmt, esc } from "./format.js";
-import { FIGURES } from "./figures.js";
+import { FIGURES, graph, graphChoices } from "./figures.js";
+import { markAnswer } from "./answers.js";
+import { toHtml } from "./expr.js";
 import { InkCanvas, inkToolbar } from "./ink.js";
 import { markDay, recordMistake, fixMistake, level, LEVEL_TEXT, home, today, log } from "./store.js";
 import { byTopic, minutes } from "./quiz.js";
@@ -11,6 +13,13 @@ import { OWL, say, runMessage, doneMessage, recordAnswer, badgeToast, goalRing, 
 
 const SYMBOLS = ["−", "/", "×", "÷", "^", "√", "π", "(", ")", ",", "<", ">", "≤", "≥", "=", "°", "%", "$"];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+// High-school items (with a `kind`) get a maths key row and a live preview of what was typed.
+const HS_KEYS = ["x", "y", "²", "^", "√", "π", "(", ")", "/", "−"];
+const INTERVAL_KEYS = ["≤", "≥", "<", ">", "∞", "∪", "[", "]", ","];
+const keysFor = (it) => (it.kind ? [...HS_KEYS, ...(it.kind === "interval" ? INTERVAL_KEYS : []), ...(it.keys || [])] : SYMBOLS);
+const figHtml = (it) => (it.fig && typeof it.fig === "object" && it.fig.graph ? graph(it.fig.graph) : it.fig && FIGURES[it.fig] ? FIGURES[it.fig]() : "");
+/** The model answer as shown to her: restricted answers include their restrictions. */
+export const answerText = (it) => (it.kind === "restricted" && it.restrict?.length ? `${it.a}, ${it.restrict.join(", ")}` : it.a);
 
 /**
  * opts: { title, items, unitLookup(id) -> {key, example, title}, oneTry?, onFinish(result), exitHref,
@@ -23,7 +32,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
  * of right answers, easier after misses), and `items` follow at the end (the "explain" questions).
  */
 export function runPractice(host, opts) {
-  const prep = (it) => ({ ...it, self: it.self ?? isSelfCheck(it.a) });
+  const prep = (it) => ({ ...it, self: it.self ?? (it.kind || it.choices ? false : isSelfCheck(it.a)) });
   const ad = opts.adaptive ? { lad: ladder(opts.adaptive.tier), seen: new Set(), n: opts.adaptive.count } : null;
   const items = ad ? [] : opts.items.map(prep);
   const tail = ad ? (opts.items || []).map(prep) : [];
@@ -60,7 +69,8 @@ export function runPractice(host, opts) {
     const tries = { n: 0, list: [] };
     let moved = null;
     const pct = Math.round((i / total) * 100);
-    const fig = it.fig && FIGURES[it.fig] ? FIGURES[it.fig]() : "";
+    const fig = figHtml(it);
+    const choicesHtml = it.choices ? (typeof it.choices[0] === "object" ? graphChoices(it.choices.map((c) => c.graph)) : `<div class="choice-grid text">${it.choices.map((c, k) => `<button type="button" class="choice" data-choice="${"ABCD"[k]}"><span class="choice-letter">${"ABCD"[k]}</span> ${fmt(c)}</button>`).join("")}</div>`) : "";
     host.innerHTML = `
       <div class="practice">
         <div class="ptop">
@@ -76,11 +86,16 @@ export function runPractice(host, opts) {
           ${it.self
             ? `<textarea class="ans self" rows="3" placeholder="Type your answer here, or work it out on the scratchpad below."></textarea>
                <div class="row"><button class="btn primary" data-act="reveal">Show the answer</button></div>`
+            : it.choices
+            ? `${choicesHtml}<input class="ans" type="hidden">`
             : `<div class="answer-row">
                  <input class="ans" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" enterkeyhint="done" placeholder="Your answer">
-                 <button class="btn primary" data-act="check">${test ? (i + 1 < total ? "Next →" : "Finish") : "Check"}</button>
+                 ${it.kind === "restricted" ? "" : `<button class="btn primary" data-act="check">${test ? (i + 1 < total ? "Next →" : "Finish") : "Check"}</button>`}
                </div>
-               <div class="symbols">${SYMBOLS.map((s) => `<button class="sym" data-sym="${esc(s)}">${esc(s)}</button>`).join("")}</div>`}
+               ${it.kind === "restricted" ? `<div class="answer-row"><input class="ans2" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Restrictions, e.g. x ≠ 1">
+                 <button class="btn primary" data-act="check">${test ? (i + 1 < total ? "Next →" : "Finish") : "Check"}</button></div>` : ""}
+               ${it.kind ? `<div class="expr-preview" aria-live="polite"></div>` : ""}
+               <div class="symbols">${keysFor(it).map((s) => `<button class="sym" data-sym="${esc(s)}">${esc(s)}</button>`).join("")}</div>`}
           <div class="feedback" aria-live="polite"></div>
           <div class="row tools">
             ${opts.oneTry || test ? "" : `<button class="btn ghost" data-act="hint">\u{1F4A1} Hint</button>`}
@@ -91,8 +106,14 @@ export function runPractice(host, opts) {
         </div>
       </div>`;
     const input = host.querySelector(".ans");
+    const input2 = host.querySelector(".ans2");
     const fb = host.querySelector(".feedback");
-    if (!it.self) setTimeout(() => input.focus({ preventScroll: true }), 50);
+    const preview = host.querySelector(".expr-preview");
+    let typing = input; // the box the maths keys type into
+    if (input2) input2.addEventListener("focus", () => { typing = input2; });
+    input.addEventListener("focus", () => { typing = input; });
+    if (preview) input.addEventListener("input", () => { preview.innerHTML = input.value.trim() ? `<span class="muted small">You typed:</span> ${toHtml(input.value)}` : ""; });
+    if (!it.self && !it.choices) setTimeout(() => input.focus({ preventScroll: true }), 50);
 
     const finish = (correct, given, why = "") => {
       results.push({ item: it, correct, given, n: i });
@@ -121,11 +142,17 @@ export function runPractice(host, opts) {
       if (!b) return;
       const act = b.dataset.act;
       if (b.dataset.sym) {
-        const s = b.dataset.sym;
-        const p = input.selectionStart ?? input.value.length;
-        input.value = input.value.slice(0, p) + s + input.value.slice(input.selectionEnd ?? p);
-        input.focus();
-        input.setSelectionRange(p + s.length, p + s.length);
+        const s = b.dataset.sym, box = typing;
+        const p = box.selectionStart ?? box.value.length;
+        box.value = box.value.slice(0, p) + s + box.value.slice(box.selectionEnd ?? p);
+        box.focus();
+        box.setSelectionRange(p + s.length, p + s.length);
+        box.dispatchEvent(new Event("input"));
+      } else if (b.dataset.choice) {
+        if (fb.dataset.done) return;
+        host.querySelectorAll(".choice").forEach((x) => x.classList.toggle("on", x === b));
+        input.value = b.dataset.choice;
+        doCheck();
       } else if (act === "check") doCheck();
       else if (act === "reveal") {
         fb.innerHTML = `<div class="model"><div class="eyebrow">Model answer</div>${fmt(it.a)}</div>
@@ -150,21 +177,32 @@ export function runPractice(host, opts) {
       else if (act === "hint") showHint(it);
       else if (act === "scratch") toggleScratch(it);
     });
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !it.self) { e.preventDefault(); doCheck(); } });
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !it.self) { e.preventDefault(); if (input2) input2.focus(); else doCheck(); } });
+    input2?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); doCheck(); } });
 
     function doCheck() {
       if (fb.dataset.done) return;
-      const v = input.value;
-      if (!v.trim()) { fb.innerHTML = bubble("", test ? "Type an answer, or tap <b>Skip</b> to come back to it in the review." : say("empty")); return; }
-      const ok = check(v, it.a, typeof it.q === "string" ? it.q : "", { strict: it.strict, approx: it.approx });
+      const raw = input.value, v2 = input2 ? input2.value : "";
+      const v = input2 && v2.trim() ? `${raw}; ${v2}` : raw; // what gets logged and shown back
+      if (!raw.trim()) { fb.innerHTML = bubble("", test ? "Type an answer, or tap <b>Skip</b> to come back to it in the review." : say("empty")); return; }
+      // High-school items are marked by their maths (answers.js); everything else by the Grade 8 checker.
+      const hs = it.kind ? markAnswer(raw, it, { restrict: v2 }) : null;
+      if (hs?.unreadable) {
+        const at = hs.unreadable.at, near = raw.slice(Math.max(0, at - 3), at + 3);
+        fb.innerHTML = bubble("try", `I can't read that yet. ${esc(hs.unreadable.err)}${near.trim() ? `, near “<b>${esc(near)}</b>”` : ""}. Fix it and tap <b>Check</b> again.`);
+        return;
+      }
+      const wrongForm = hs && hs.form === "wrong-form";
+      const ok = hs ? hs.ok : check(raw, it.a, typeof it.q === "string" ? it.q : "", { strict: it.strict || !!it.choices, approx: it.approx });
+      const whyOf = () => (hs ? hs.msg || "" : diagnose(raw, it.a, typeof it.q === "string" ? it.q : "", { strict: it.strict, traps: it.traps || [] }) || "");
       if (test) { // test mode: no marks yet, straight on to the next question
         tries.n = 1; tries.list.push(v);
-        finish(ok, v, ok ? "" : diagnose(v, it.a, typeof it.q === "string" ? it.q : "", { strict: it.strict, traps: it.traps || [] }) || "");
+        finish(ok, v, ok ? "" : whyOf());
         advance();
         return;
       }
-      // Right value, wrong form (not simplified, not scientific notation): nudge once, like a teacher, without a wrong mark.
-      const tidy = ok && !opts.oneTry && !it.nudged ? formNudge(v, it.a, `${typeof it.q === "string" ? it.q : ""} ${it.head || ""}`) : null;
+      // Right value, wrong form (not simplified, not factored...): nudge once, like a teacher, without a wrong mark.
+      const tidy = !opts.oneTry && !it.nudged ? (wrongForm ? hs.msg : ok && !hs ? formNudge(raw, it.a, `${typeof it.q === "string" ? it.q : ""} ${it.head || ""}`) : null) : null;
       if (tidy) {
         it.nudged = true;
         fb.innerHTML = bubble("try", `<div class="why">\u{1F50E} ${tidy}</div><small class="muted">Fix it and tap <b>Check</b> again.</small>`);
@@ -182,16 +220,16 @@ export function runPractice(host, opts) {
           + badgeToast(earned.splice(0)) + `<div class="row">${nextBtn()}</div>`;
       } else if (tries.n === 1 && !opts.oneTry) {
         input.classList.add("is-bad");
-        const why = diagnose(v, it.a, typeof it.q === "string" ? it.q : "", { strict: it.strict, traps: it.traps || [] });
+        const why = whyOf();
         fb.innerHTML = bubble("try", `<div class="bad-msg">${say("firstWrong")}</div>
           ${why ? `<div class="why">\u{1F50E} ${why}</div>` : ""}
           <small class="muted">Stuck? Tap <b>\u{1F4A1} Hint</b> for ${it.steps?.length ? "a first step" : "a nudge"}.</small>`);
         setTimeout(() => input.classList.remove("is-bad"), 600);
       } else {
         fb.dataset.done = 1;
-        const why = opts.oneTry ? null : diagnose(v, it.a, typeof it.q === "string" ? it.q : "", { strict: it.strict, traps: it.traps || [] });
+        const why = opts.oneTry ? null : whyOf();
         finish(false, v, why || "");
-        fb.innerHTML = `<div class="bad-msg">The answer is <b>${fmt(it.a)}</b></div>
+        fb.innerHTML = `<div class="bad-msg">The answer is <b>${fmt(answerText(it))}</b></div>
           ${why ? `<div class="why">\u{1F50E} ${why}</div>` : ""}
           ${opts.oneTry ? `<p class="muted">No problem. This just helps find your starting point.</p>` : stepsHtml() + bubble("", say(it.steps?.length ? "reveal" : "revealNoSteps") + tierHtml())}
           ${struggleHtml()}
@@ -260,8 +298,11 @@ export function runPractice(host, opts) {
   function renderDone() {
     close();
     if (test) return renderTestDone();
-    const s = results.filter((r) => r.correct).length, t = results.length;
-    const cap = levelCap(results), raw = level(s, t), lv = Math.min(raw, cap);
+    // In the high-school courses only machine-marked answers count toward the level (opts.machineLevel).
+    const scored = opts.machineLevel ? results.filter((r) => !r.item.self) : results;
+    const s = scored.filter((r) => r.correct).length, t = scored.length;
+    const cap = levelCap(scored), raw = level(s, t), lv = Math.min(raw, cap);
+    const auto = results.filter((r) => !r.item.self);
     const topRight = Math.max(0, ...results.filter((r) => r.correct && r.item.tier).map((r) => r.item.tier));
     const missed = results.filter((r) => !r.correct);
     host.innerHTML = `
@@ -278,13 +319,13 @@ export function runPractice(host, opts) {
         ${opts.confidence ? `<div class="conf"><div class="eyebrow">How well do I get it?</div>
           ${[1, 2, 3, 4].map((n) => `<button class="btn conf-b" data-conf="${n}">${n}<small>${LEVEL_TEXT[n]}</small></button>`).join("")}</div>` : ""}
         ${missed.length ? `<details class="missed"><summary>Review the ${missed.length} I missed</summary>
-          ${missed.map((r) => `<div class="miss"><div>${fmt(r.item.q)}</div><div class="muted">You wrote: ${esc(r.given || "(blank)")}</div><div><b>Answer:</b> ${fmt(r.item.a)}</div></div>`).join("")}</details>` : ""}
+          ${missed.map((r) => `<div class="miss"><div>${fmt(r.item.q)}</div><div class="muted">You wrote: ${esc(r.given || "(blank)")}</div><div><b>Answer:</b> ${fmt(answerText(r.item))}</div></div>`).join("")}</details>` : ""}
         <div class="row center">
           <button class="btn primary" data-act="again">Practise again</button>
           <a class="btn ghost" href="${opts.exitHref}">Done</a>
         </div>
       </div>`;
-    opts.onFinish?.({ score: s, total: t, results, cap, endTier: ad?.lad.tier, mins: minutes(t0, Date.now()) });
+    opts.onFinish?.({ score: s, total: t, autoScore: auto.filter((r) => r.correct).length, autoTotal: auto.length, results, cap, endTier: ad?.lad.tier, mins: minutes(t0, Date.now()) });
     host.querySelector(".done").addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b) return;
@@ -321,7 +362,7 @@ export function runPractice(host, opts) {
         <h3>Check your answers</h3>
         <ol class="test-review">${results.map((r) => `<li class="${r.correct ? "ok" : "no"}">
           ${r.item.head ? `<div class="muted small">${fmt(r.item.head)}</div>` : ""}<div>${fmt(r.item.q)}</div>
-          <div>${r.correct ? "✅" : "❌"} You wrote: <b>${r.given ? esc(r.given) : "(skipped)"}</b>${r.correct ? "" : ` · Answer: <b>${fmt(r.item.a)}</b>`}</div>
+          <div>${r.correct ? "✅" : "❌"} You wrote: <b>${r.given ? esc(r.given) : "(skipped)"}</b>${r.correct ? "" : ` · Answer: <b>${fmt(answerText(r.item))}</b>`}</div>
           ${!r.correct && r.item.steps?.length ? `<details><summary>How to solve it</summary><ol class="steps">${r.item.steps.map((x) => `<li>${fmt(x)}</li>`).join("")}</ol></details>` : ""}
         </li>`).join("")}</ol>
         <div class="row center">
@@ -329,7 +370,8 @@ export function runPractice(host, opts) {
           <a class="btn ghost" href="${opts.exitHref}">Done</a>
         </div>
       </div>`;
-    opts.onFinish?.({ score: s, total: t, results, mins });
+    const auto = results.filter((r) => !r.item.self);
+    opts.onFinish?.({ score: s, total: t, autoScore: auto.filter((r) => r.correct).length, autoTotal: auto.length, results, mins });
     host.querySelector(".done").addEventListener("click", (e) => { if (e.target.closest("[data-act=again]")) opts.onAgain?.(); });
   }
 

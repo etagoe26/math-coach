@@ -112,7 +112,8 @@ function candidates(answer) {
   return [...new Set(out.map((x) => x.trim()).filter(Boolean))];
 }
 
-function close(u, c, { estimate, about, approx }) {
+function close(u, c, { estimate, about, approx, cent }) {
+  if (cent) return Math.abs(u.value - c.value) <= 0.005 + 1e-9; // money: the exact cent
   if (c.repeating || u.repeating) return Math.abs(u.value - c.value) < 0.01 * Math.max(1, Math.abs(c.value));
   if (estimate) return Math.abs(u.value - c.value) <= 0.051;
   // "About 207 m": any answer that rounds to it (207.24) is right.
@@ -138,15 +139,16 @@ export function check(user, answer, question = "", { strict = false, approx = fa
   const q = typeof question === "string" ? plain(question) : "";
   const estimate = /≈|round|estimate|decimal/i.test(q) || plain(answer).includes("≈");
   const about = /^about\s/i.test(plain(answer));
+  const cent = /nearest cent/i.test(q);
   const uText = normText(user);
   const uNum = parseNumber(user);
   const uList = parseList(user);
   for (const cand of candidates(answer)) {
     if (uText === normText(cand)) return true;
     const cNum = parseNumber(cand);
-    if (uNum && cNum && close(uNum, cNum, { estimate, about, approx })) return true;
+    if (uNum && cNum && close(uNum, cNum, { estimate, about, approx, cent })) return true;
     const cList = parseList(cand);
-    if (uList && cList && uList.length === cList.length && uList.every((u, i) => close(u, cList[i], { estimate, about, approx })))
+    if (uList && cList && uList.length === cList.length && uList.every((u, i) => close(u, cList[i], { estimate, about, approx, cent })))
       return true;
   }
   return false;
