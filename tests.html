@@ -114,6 +114,11 @@ for (const [q, a] of all) {
 log(true, `${auto} auto-checked model answers accept themselves (of ${all.length} total questions)`);
 // Foundations generators: every generated answer must be auto-checkable and accept itself.
 const { FOUNDATIONS } = await import("./js/foundations.js");
+{ // all-zero random digits must not freeze the place-value question (F1 decimals)
+  const rnd = Math.random; Math.random = () => 0;
+  let it; try { it = FOUNDATIONS[0].gen(2); } finally { Math.random = rnd; }
+  log(!!(it && it.q), "F1: place-value question with all-zero digits still finishes");
+}
 let genFails = 0, genRuns = 0;
 for (const u of FOUNDATIONS) {
   for (let k = 0; k < 300; k++) {

@@ -4,7 +4,9 @@ import { hintsFor } from "./hints8.js";
 import { GEN8 } from "./gen8.js";
 import { G9 } from "./g9.js";
 import { GEN9 } from "./gen9.js";
-import { progress, isOpen, refreshUnlocks, unitOpen, devUnlock, pathOf, pathById, REQUIRED_LEVEL } from "./paths.js";
+import { G10 } from "./g10.js";
+import { GEN10 } from "./gen10.js";
+import { PATHS, progress, isOpen, refreshUnlocks, unitOpen, devUnlock, pathOf, pathById, REQUIRED_LEVEL } from "./paths.js";
 import { TIER_LABEL, startTier, afterSession, afterConfidence, afterReview, isDue, unitWeight, weightedPick } from "./adapt.js";
 import { fmt, esc, STRAND_COLOR, shuffle } from "./format.js";
 import { plain } from "./checker.js";
@@ -21,12 +23,18 @@ import {
 
 // Every unit the app has; openAll() is the ones she can use now (high-school courses stay locked
 // until the course before is done: see paths.js).
-const EVERY = [...FOUNDATIONS, ...G8, ...G9];
+// High-school courses: lessons and question makers per path id (paths.js holds the locks).
+const COURSES = { g9: { units: G9, makers: GEN9 }, g10: { units: G10, makers: GEN10 } };
+const HS = PATHS.filter((p) => COURSES[p.id]); // in order: g9, g10, ...
+const EVERY = [...FOUNDATIONS, ...G8, ...HS.flatMap((p) => COURSES[p.id].units)];
 const byId = Object.fromEntries(EVERY.map((u) => [u.id, u]));
 const DEV = devUnlock(); // ?dev=unlock, local preview server only
 const isUnitOpen = (id) => unitOpen(id, state.unlocked, DEV);
 const openAll = () => EVERY.filter((u) => isUnitOpen(u.id));
-const g9Open = () => isOpen("g9", state.unlocked, DEV);
+const courseOpen = (pathId) => isOpen(pathId, state.unlocked, DEV);
+const openCourses = () => HS.filter((p) => courseOpen(p.id));
+/** The open course with the highest grade (new practice comes from here), or null. */
+const newestOpen = () => openCourses().slice(-1)[0] || null;
 let unlockNews = []; // paths opened since Home was last shown
 function checkUnlocks() {
   const opened = refreshUnlocks(state.unlocked, unitLevel, today());
@@ -36,7 +44,7 @@ const lookup = (id) => byId[id];
 const main = document.getElementById("main");
 let current = null;
 
-const unitLabel = (u) => (u.grade === "F" ? `F${u.num}` : u.grade === 9 ? `G9-${u.num}` : `${u.num}`);
+const unitLabel = (u) => (u.grade === "F" ? `F${u.num}` : u.grade >= 9 ? `G${u.grade}-${u.num}` : `${u.num}`);
 // How long since the last backup file was saved: null = never. Progress lives only on this tablet.
 const lastBackup = () => home.lastBackup || state.settings.lastBackup;
 const daysSinceBackup = () => (lastBackup()
@@ -71,7 +79,8 @@ function g8Items(u) {
 }
 // One fresh question for a unit at a tier (1 warm-up, 2 core, 3 challenge): Foundations and Grade 8 alike.
 function makeItem(u, tier = 2) {
-  if (u.grade === 9) return { unitId: u.id, ...GEN9[u.id](tier), approx: PI_UNITS.has(u.id), self: false };
+  const course = COURSES[pathOf(u.id)];
+  if (course) return { unitId: u.id, ...course.makers[u.id](tier), approx: PI_UNITS.has(u.id), self: false };
   const g = u.grade === "F" ? u.gen(tier) : GEN8[u.id](tier);
   return { unitId: u.id, q: g.q, a: g.a, strict: g.strict, head: g.head, steps: g.steps, traps: g.traps, approx: PI_UNITS.has(u.id), self: false };
 }
@@ -107,9 +116,10 @@ function dailyItems() {
   const out = shuffle(mistakeItems()).slice(0, 3);
   const due = shuffle(openAll().filter((u) => isDue(state.units[u.id], today()))).slice(0, 3);
   for (const u of due) out.push({ ...makeItem(u, startTier(state.units[u.id])), review: true });
-  // Once Grade 9 is open, new practice comes from Grade 9 (older units still come back when due).
+  // Once a high-school course is open, new practice comes from the newest one (older units still come back when due).
   let started = openAll().filter((u) => state.units[u.id]?.sessions.length);
-  if (g9Open()) { const g9s = started.filter((u) => u.grade === 9); started = g9s.length ? g9s : [G9[0]]; }
+  const newest = newestOpen();
+  if (newest) { const mine = started.filter((u) => pathOf(u.id) === newest.id); started = mine.length ? mine : [COURSES[newest.id].units[0]]; }
   const pool = started.length ? started.map((u) => [u, unitWeight(state.units[u.id], unitLevel(u.id))])
     : [[lookup(state.placement?.start) || FOUNDATIONS[0], 1]];
   for (let guard = 0; out.length < 10 && guard < 200; guard++) {
@@ -203,26 +213,28 @@ function viewWho() {
   });
 }
 
-// Grade 9 on Home: its units when open, otherwise one locked tile with Grade 8 progress.
-function grade9Section() {
-  const p = pathById("g9");
-  if (!g9Open()) {
-    const pr = progress("g9", unitLevel);
-    return `<h2><span class="step">3</span> Grade 9 <small>${p.code} · locked</small></h2>
-      <a class="tile locked" href="#/locked/g9" style="--c:#8a96a8"><span class="num">\u{1F512}</span>
-        <span class="t">Grade 9 (${p.code})<br><small class="muted">${pr.done} of ${pr.total} Grade 8 units at Level ${REQUIRED_LEVEL}+</small></span>
+// A high-school course on Home: its units when open; a locked tile with progress when the course
+// before it is open; nothing while that one is still locked too.
+function courseSection(p, step) {
+  const name = p.title.replace(" Mathematics", "");
+  if (!courseOpen(p.id)) {
+    if (p.needs !== "g8" && !courseOpen(p.needs)) return "";
+    const pr = progress(p.id, unitLevel);
+    return `<h2><span class="step">${step}</span> ${esc(name)} <small>${p.code} · locked</small></h2>
+      <a class="tile locked" href="#/locked/${p.id}" style="--c:#8a96a8"><span class="num">\u{1F512}</span>
+        <span class="t">${esc(name)} (${p.code})<br><small class="muted">${pr.done} of ${pr.total} ${esc(p.needTitle)} units at Level ${REQUIRED_LEVEL}+</small></span>
         <span class="lockbar"><div style="width:${Math.round((pr.done / pr.total) * 100)}%"></div></span></a>`;
   }
   const by = {};
-  for (const u of G9) (by[u.strand] ||= []).push(u);
-  return `<h2><span class="step">3</span> Grade 9 <small>${p.code} · Ontario curriculum</small></h2>
-    ${Object.entries(by).map(([s, us]) => `<h3 class="strand" style="--c:${STRAND_COLOR[s]}">${esc(s)}</h3>
+  for (const u of COURSES[p.id].units) (by[u.strand] ||= []).push(u);
+  return `<h2><span class="step">${step}</span> ${esc(name)} <small>${p.code} · Ontario curriculum</small></h2>
+    ${Object.entries(by).map(([st, us]) => `<h3 class="strand" style="--c:${STRAND_COLOR[st]}">${esc(st)}</h3>
       <div class="tiles">${us.map((u) => tile(u)).join("")}</div>`).join("")}
-    <a class="tile final" href="#/practice/mixed-g9" style="--c:#c0392b"><span class="num">★</span><span class="t">Grade 9 Mixed Review</span></a>`;
+    <a class="tile final" href="#/practice/mixed-${p.id}" style="--c:#c0392b"><span class="num">★</span><span class="t">${esc(name)} Mixed Review</span></a>`;
 }
 
 function viewLocked(pathId) {
-  const p = pathById(pathId) || pathById("g9");
+  const p = pathById(pathId) || HS[0];
   if (isOpen(p.id, state.unlocked, DEV)) { location.replace("#/"); return; }
   setNav("home");
   const pr = progress(p.id, unitLevel);
@@ -280,7 +292,7 @@ function viewHome() {
       ${Object.entries(g8ByStrand).map(([s, us]) => `<h3 class="strand" style="--c:${STRAND_COLOR[s]}">${esc(s)}</h3>
         <div class="tiles">${us.map((u) => tile(u)).join("")}</div>`).join("")}
       <a class="tile final" href="#/practice/final" style="--c:#c0392b"><span class="num">★</span><span class="t">Grade 8 Final Mixed Review</span></a>
-      ${grade9Section()}
+      ${HS.map((p, i) => courseSection(p, 3 + i)).join("")}
     </section>`, "Math Coach");
 }
 
@@ -345,7 +357,7 @@ function startUnitPractice(u, host, workbook = false) {
     unitLookup: lookup,
     exitHref: `#/u/${u.id}`,
     confidence: true,
-    machineLevel: u.grade === 9, // self-marked answers don't count toward high-school levels
+    machineLevel: u.grade >= 9, // self-marked answers don't count toward high-school levels
     onFinish: ({ score, total, cap, endTier }) => {
       recordSession(u.id, score, total, cap);
       const rec = unitRec(u.id);
@@ -365,7 +377,8 @@ function viewPractice(kind) {
     daily: { title: "Daily 10", items: dailyItems, exit: "#/" },
     mistakes: { title: "My Mistakes", items: () => shuffle(mistakeItems()).slice(0, 15), exit: "#/review" },
     final: { title: "Grade 8 Final Mixed Review", items: finalItems, exit: "#/review" },
-    "mixed-g9": g9Open() ? { title: "Grade 9 Mixed Review", items: () => buildTest(G9.map((u) => u.id), 20, (id, t) => makeItem(lookup(id), t)), exit: "#/" } : null,
+    ...Object.fromEntries(openCourses().map((p) => [`mixed-${p.id}`, { title: `${p.title.replace(" Mathematics", "")} Mixed Review`,
+      items: () => buildTest(COURSES[p.id].units.map((u) => u.id), 20, (id, t) => makeItem(lookup(id), t)), exit: "#/", mixed: true }])),
     placement: { title: "Find my starting point", items: placementItems, exit: "#/", oneTry: true },
   }[kind];
   if (!cfg) return viewHome();
@@ -379,12 +392,12 @@ function viewPractice(kind) {
   }
   const begin = () => {
     current = runPractice(host, {
-      title: cfg.title, items: kind === "daily" || kind === "placement" || kind === "mixed-g9" ? cfg.items() : items, showTopic: kind === "mixed-g9", unitLookup: lookup,
+      title: cfg.title, items: kind === "daily" || kind === "placement" || cfg.mixed ? cfg.items() : items, showTopic: !!cfg.mixed, unitLookup: lookup,
       exitHref: cfg.exit, oneTry: cfg.oneTry, session: { kind, mode: "practice" },
       onAgain: begin,
       onFinish: ({ score, total, results }) => {
         if (kind === "final") recordSession("final", score, total);
-        if (kind === "mixed-g9") recordSession("mixed-g9", score, total);
+        if (cfg.mixed) recordSession(kind, score, total); // "mixed-g9", "mixed-g10", ...
         if (kind === "daily") {
           for (const r of results) if (r.item.review) afterReview(unitRec(r.item.unitId), r.correct, today());
           save();
@@ -426,7 +439,7 @@ const KIND_LABEL = { unit: "Unit practice", workbook: "Workbook questions", dail
   final: "Grade 8 Final Mixed Review", placement: "Starting-point check", topics: "Test myself" };
 const topicGroups = () => {
   const g = [["Foundations", FOUNDATIONS]];
-  for (const u of [...G8, ...(g9Open() ? G9 : [])]) {
+  for (const u of [...G8, ...openCourses().flatMap((p) => COURSES[p.id].units)]) {
     const name = `Grade ${u.grade} · ${u.strand}`, row = g.find((x) => x[0] === name);
     row ? row[1].push(u) : g.push([name, [u]]);
   }
@@ -820,7 +833,7 @@ function viewParentArea() {
       <td>${r?.sessions.length ? TIER_LABEL[startTier(r)] : "–"}</td><td>${r?.review ? esc(r.review.due) : "–"}</td>
       <td>${r?.sessions.length || 0}</td><td>${esc(r?.last || "–")}</td></tr>`;
   }).join("");
-  const tips = [...G8, ...(g9Open() ? G9 : [])].map((u) => `<details><summary>${esc(unitLabel(u))}. ${esc(u.title)}</summary>${u.tips.map((t) => `<p>${fmt(t)}</p>`).join("")}</details>`).join("");
+  const tips = [...G8, ...openCourses().flatMap((p) => COURSES[p.id].units)].map((u) => `<details><summary>${esc(unitLabel(u))}. ${esc(u.title)}</summary>${u.tips.map((t) => `<p>${fmt(t)}</p>`).join("")}</details>`).join("");
   const childOn = hasPin("child");
   setView(`<div class="row between"><h1 class="page-title">\u{1F510} Grown-ups area</h1>
       <a class="btn ghost small" href="#/me" id="lockbtn">\u{1F512} Lock &amp; exit</a></div>

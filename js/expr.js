@@ -38,6 +38,7 @@ function tokenize(src) {
       continue;
     }
     if (c === "²" || c === "³") { push("op", "^", i); push("num", c === "²" ? 2 : 3, i); i++; continue; }
+    if (c === "±") { push("op", "±", i); i++; continue; } // only shown in the preview: it never evaluates
     if ("+-−–—".includes(c)) { push("op", c === "+" ? "+" : "-", i); i++; continue; }
     if (c === "*" && s[i + 1] === "*") { push("op", "^", i); i += 2; continue; }
     if ("*×·⋅".includes(c)) { push("op", "*", i); i++; continue; }
@@ -81,7 +82,7 @@ export function parse(src) {
 
   function expr() {
     let n = term();
-    while (peek() && peek().t === "op" && (peek().v === "+" || peek().v === "-")) {
+    while (peek() && peek().t === "op" && (peek().v === "+" || peek().v === "-" || peek().v === "±")) {
       const op = toks[p++].v;
       n = { t: "op", op, a: n, b: term() };
     }
@@ -180,6 +181,7 @@ export function evaluate(node, env = {}, { angle = "deg" } = {}) {
         switch (n.op) {
           case "+": return a + b;
           case "-": return a - b;
+          case "±": return NaN;
           case "*": return a * b;
           case "/": return b === 0 ? NaN : a / b;
           case "^": {
@@ -259,7 +261,7 @@ export function equivalent(a, b, { vars = ["x"], angle = "deg", samples = 8 } = 
 // ------------------------------------------------------------------ pretty preview
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const numTxt = (v) => String(Math.round(v * 1e10) / 1e10);
-const isSum = (n) => n.t === "op" && (n.op === "+" || n.op === "-");
+const isSum = (n) => n.t === "op" && (n.op === "+" || n.op === "-" || n.op === "±");
 const simple = (n) => n.t === "num" || n.t === "var" || n.t === "const" || (n.t === "op" && n.op === "^" && simple(n.a));
 
 function html(n) {
@@ -274,6 +276,7 @@ function html(n) {
       return `${n.f}(${html(n.a)})`;
     case "op": {
       if (n.op === "+") return n.b.t === "neg" ? `${html(n.a)} − ${html(n.b.a)}` : `${html(n.a)} + ${html(n.b)}`;
+      if (n.op === "±") return `${html(n.a)} ± ${isSum(n.b) ? `(${html(n.b)})` : html(n.b)}`;
       if (n.op === "-") return `${html(n.a)} − ${isSum(n.b) || n.b.t === "neg" ? `(${html(n.b)})` : html(n.b)}`;
       if (n.op === "*") {
         const L = isSum(n.a) ? `(${html(n.a)})` : html(n.a);

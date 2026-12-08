@@ -2,7 +2,7 @@
 // Items: {key?, unitId, q, a, strict?, self?, head?, fig?}
 import { check, isSelfCheck, plain, diagnose, formNudge } from "./checker.js";
 import { fmt, esc } from "./format.js";
-import { FIGURES, graph, graphChoices } from "./figures.js";
+import { figureHtml, graphChoices } from "./figures.js";
 import { markAnswer } from "./answers.js";
 import { toHtml } from "./expr.js";
 import { InkCanvas, inkToolbar } from "./ink.js";
@@ -17,7 +17,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const HS_KEYS = ["x", "y", "²", "^", "√", "π", "(", ")", "/", "−"];
 const INTERVAL_KEYS = ["≤", "≥", "<", ">", "∞", "∪", "[", "]", ","];
 const keysFor = (it) => (it.kind ? [...HS_KEYS, ...(it.kind === "interval" ? INTERVAL_KEYS : []), ...(it.keys || [])] : SYMBOLS);
-const figHtml = (it) => (it.fig && typeof it.fig === "object" && it.fig.graph ? graph(it.fig.graph) : it.fig && FIGURES[it.fig] ? FIGURES[it.fig]() : "");
+const figHtml = (it) => figureHtml(it.fig);
 /** The model answer as shown to her: restricted answers include their restrictions. */
 export const answerText = (it) => (it.kind === "restricted" && it.restrict?.length ? `${it.a}, ${it.restrict.join(", ")}` : it.a);
 

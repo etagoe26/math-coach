@@ -1,13 +1,14 @@
 # Math Coach
 
-A tablet math app for a Grade 8 student. It covers the foundations first, then Grade 8 (Ontario), with Grade 9 to come. It runs in the browser, installs to the home screen, and works offline. All progress and notes stay on the device.
+A tablet math app for a Grade 8 student. It covers the foundations first, then Grade 8 (Ontario), then the high-school courses on the university path: Grade 9 and Grade 10 so far, with Grades 11–12 to come. It runs in the browser, installs to the home screen, and works offline. All progress and notes stay on the device.
 
 ## What's in it
 
 - **Learning path**
   - Foundations F1–F10: place value, operations, times tables, factors, fractions, decimals and percents, negative numbers, order of operations, and measurement. These questions are generated fresh every time.
   - Grade 8 Units 1–17, plus the Final Mixed Review. Each Grade 8 unit also has a question maker (`js/gen8.js`), so practice is fresh every time; the workbook questions are still there under "Workbook questions instead".
-  - **Grade 9 (MTH1W, Ontario)**, Units 1–12, plus a Grade 9 Mixed Review. It stays locked until every Grade 8 unit reaches Level 3; once open it stays open. Each unit has a lesson (`js/g9.js`) and a question maker at 3 levels (`js/gen9.js`). Grades 10–12 (university path) will follow, each locked behind the one before.
+  - **Grade 9 (MTH1W, Ontario)**, Units 1–12, plus a Grade 9 Mixed Review. It stays locked until every Grade 8 unit reaches Level 3; once open it stays open. Each unit has a lesson (`js/g9.js`) and a question maker at 3 levels (`js/gen9.js`).
+  - **Grade 10 (MPM2D, Ontario)**, Units 1–11 in 3 strands (Analytic Geometry, Quadratic Relations, Trigonometry), plus a Grade 10 Mixed Review. It stays locked until every Grade 9 unit reaches Level 3. Lessons in `js/g10.js`, question makers in `js/gen10.js`; trigonometry questions show the triangle and warn when the answer looks like the calculator was in radian mode. Grades 11–12 will follow, each locked behind the one before.
   - **Answers checked as maths, not text** (`js/expr.js`, `js/answers.js`): any equivalent form counts (2(x+3) = 2x+6), with form rules when the question asks for one ("factored", "expanded", "slope-intercept", "exact"). Equations, solution sets, points, intervals and restrictions are understood. A math key row (x, ², ^, √, π, …) types into the answer box, and a live preview shows the answer as it will be read. Some questions show graphs (`graph()` in `js/figures.js`) or ask her to pick the matching graph.
 - **Find my starting point**: 20 questions, 2 per Foundations unit. It recommends where to start.
 - **Coach Owl 🦉, a virtual teacher with no AI.** Every message comes from rules in `js/coach.js`, so nothing leaves the device.
@@ -85,7 +86,7 @@ After the first visit it works offline.
 
 Open `tests.html` in the browser. It checks the answer checker against about 80 typed-answer cases, the mistake diagnosis, the hint steps for every question type, and every model answer. It also runs each Foundations generator 300 times and verifies that every generated answer is accepted, and runs every Foundations and Grade 8 question maker 150 times at each of the 3 levels (answers accepted, hint steps present, no broken text, no trap that equals the answer, no "tidy it" nudge on a model answer). It also tests the level-up/level-down rules, the level caps and the review schedule.
 
-Open `tests-hs.html` for the Grade 9+ engine: the expression parser and equivalence checker, every answer kind and form rule, graphs, the unlock rules, and every Grade 9 maker (bank size, model answers accepted, traps, no repeats in a 100-question test).
+Open `tests-hs.html` for the Grade 9+ engine: the expression parser and equivalence checker, every answer kind and form rule, graphs, the unlock rules, and every Grade 9 and Grade 10 maker (bank size, model answers accepted, traps, no repeats in a 100-question test).
 
 For local testing only, `?dev=unlock` on localhost opens every grade for that page load without saving anything. `python3 tools/make_review.py g9 OUT.html` builds the parent review page of a course's lessons and sample questions.
 
@@ -111,4 +112,6 @@ For local testing only, `?dev=unlock` on localhost opens every grade for that pa
 | `js/answers.js` | Grade 9+ marking: answer kinds and form rules |
 | `js/paths.js` | Course list and unlock rules (Level 3+ on every unit of the course before) |
 | `js/g9.js`, `js/gen9.js` | Grade 9 lessons and question makers |
+| `js/g10.js`, `js/gen10.js` | Grade 10 lessons and question makers |
+| `js/gen-util.js` | Shared helpers for the high-school question makers |
 | `sw.js`, `manifest.webmanifest` | Offline support and home-screen install |

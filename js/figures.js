@@ -109,6 +109,59 @@ export function graph(spec) {
   return `<svg class="graph" viewBox="0 0 ${W} ${W}" role="img" aria-label="${escT(spec.label || "Coordinate graph")}">${g}</svg>`;
 }
 
+/**
+ * A labelled triangle as an SVG string. spec = { pts?: [[x, y] ×3] (any units, y up), names?: ["A", "B", "C"],
+ * sides?: { AB?, BC?, CA? }, angles?: { A?, B?, C? }, right?: "A" | "B" | "C", label? }. Labels are text.
+ */
+export function triangle(spec = {}) {
+  const names = spec.names || ["A", "B", "C"];
+  const raw = spec.pts || (spec.right ? [[0, 0], [6, 0], [0, 4]] : [[0, 0], [7, 0], [2.6, 4.4]]);
+  // Put the right angle (if any) at the vertex it names: rotate the default so that vertex is at the corner.
+  let pts = raw;
+  if (!spec.pts && spec.right) { const k = names.indexOf(spec.right); pts = [0, 1, 2].map((i) => raw[(i - k + 3) % 3]); }
+  const W = 320, H = 240, P = 34;
+  const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const k = Math.min((W - 2 * P) / (maxX - minX || 1), (H - 2 * P) / (maxY - minY || 1));
+  const at = pts.map(([x, y]) => [P + (x - minX) * k + ((W - 2 * P) - (maxX - minX) * k) / 2, H - P - (y - minY) * k]);
+  const cx = (at[0][0] + at[1][0] + at[2][0]) / 3, cy = (at[0][1] + at[1][1] + at[2][1]) / 3;
+  const away = ([x, y], d) => { const dx = x - cx, dy = y - cy, L = Math.hypot(dx, dy) || 1; return [x + (dx / L) * d, y + (dy / L) * d]; };
+  const text = (x, y, t, extra = "", size = 13) => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${size}" text-anchor="middle" dominant-baseline="middle" ${extra}>${escT(t)}</text>`;
+  let g = `<polygon points="${at.map((q) => q.map((v) => v.toFixed(1)).join(",")).join(" ")}" fill="#eef3fb" stroke="${COLORS[0]}" stroke-width="2.4"/>`;
+  at.forEach((q, i) => { const [x, y] = away(q, 16); g += text(x, y, names[i], 'font-weight="700"'); });
+  const sideKey = [[0, 1], [1, 2], [2, 0]];
+  for (const [i, j] of sideKey) {
+    const lab = (spec.sides || {})[names[i] + names[j]] ?? (spec.sides || {})[names[j] + names[i]];
+    if (lab == null) continue;
+    const m = [(at[i][0] + at[j][0]) / 2, (at[i][1] + at[j][1]) / 2];
+    const [x, y] = away(m, 18);
+    g += text(x, y, lab, 'fill="#1f2a44"');
+  }
+  at.forEach((q, i) => {
+    const lab = (spec.angles || {})[names[i]];
+    if (lab == null) return;
+    const [x, y] = [q[0] + (cx - q[0]) * 0.3, q[1] + (cy - q[1]) * 0.3];
+    g += text(x, y, lab, 'fill="#c0392b"', 12);
+  });
+  if (spec.right) {
+    const i = names.indexOf(spec.right);
+    if (i >= 0) {
+      const q = at[i], u = at[(i + 1) % 3], v = at[(i + 2) % 3];
+      const unit = (a) => { const dx = a[0] - q[0], dy = a[1] - q[1], L = Math.hypot(dx, dy) || 1; return [dx / L * 12, dy / L * 12]; };
+      const [a, b] = [unit(u), unit(v)];
+      g += `<path d="M${(q[0] + a[0]).toFixed(1)},${(q[1] + a[1]).toFixed(1)} L${(q[0] + a[0] + b[0]).toFixed(1)},${(q[1] + a[1] + b[1]).toFixed(1)} L${(q[0] + b[0]).toFixed(1)},${(q[1] + b[1]).toFixed(1)}" fill="none" stroke="#1f2a44" stroke-width="1.5"/>`;
+    }
+  }
+  return `<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escT(spec.label || "Triangle " + names.join(""))}">${g}</svg>`;
+}
+
+/** Any question figure: { graph: spec }, { tri: spec }, or a named figure ("transversal", "grid"). */
+export function figureHtml(fig) {
+  if (!fig) return "";
+  if (typeof fig === "object") return fig.graph ? graph(fig.graph) : fig.tri ? triangle(fig.tri) : "";
+  return FIGURES[fig] ? FIGURES[fig]() : "";
+}
+
 /** Four graphs to pick from, labelled A–D. */
 export function graphChoices(specs) {
   return `<div class="choice-grid">${specs.map((s, i) => {

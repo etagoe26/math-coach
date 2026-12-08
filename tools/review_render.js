@@ -4,7 +4,7 @@
 // tools/make_review.py (to write a stand-alone HTML file).
 
 import { fmt, esc } from "../js/format.js";
-import { graph, graphChoices } from "../js/figures.js";
+import { graph, graphChoices, figureHtml } from "../js/figures.js";
 
 const TIER = { 1: "Warm-up", 2: "Core", 3: "Challenge" };
 function mulberry32(seed) {
@@ -39,7 +39,7 @@ table.prog td, table.prog th { border: 1px solid #d5dde8; padding: 2px 8px; }
 
 function question(it, tier) {
   const q = typeof it.q === "string" ? `<div>${fmt(it.q)}</div>` : fmt(it.q);
-  const fig = it.fig && typeof it.fig === "object" && it.fig.graph ? graph(it.fig.graph) : "";
+  const fig = figureHtml(it.fig);
   const ch = it.choices ? (typeof it.choices[0] === "object" ? graphChoices(it.choices.map((c) => c.graph))
     : `<ol type="A">${it.choices.map((c) => `<li>${fmt(c)}</li>`).join("")}</ol>`) : "";
   const form = it.form ? ` <span class="muted">(must be ${esc(it.form)})</span>` : "";

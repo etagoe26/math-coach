@@ -56,6 +56,7 @@ const gen = {
     }
     if (t === 1) {
       const whole = R(1, 99), ds = [R(0, 9), R(0, 9), R(0, 9)];
+      if (ds.every((d) => d === 0)) ds[R(0, 2)] = R(1, 9); // at least one digit to underline
       let k;
       do k = R(0, 2); while (ds[k] === 0);
       const s = `${whole}.` + ds.map((d, i) => (i === k ? `<b><u>${d}</u></b>` : d)).join("");

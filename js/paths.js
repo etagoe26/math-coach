@@ -9,6 +9,8 @@ export const G8_IDS = Array.from({ length: 17 }, (_, i) => `g8u${i + 1}`);
 export const PATHS = [
   { id: "g9", grade: 9, code: "MTH1W", title: "Grade 9 Mathematics", needs: "g8", needTitle: "Grade 8",
     units: Array.from({ length: 12 }, (_, i) => `g9u${i + 1}`) },
+  { id: "g10", grade: 10, code: "MPM2D", title: "Grade 10 Mathematics", needs: "g9", needTitle: "Grade 9",
+    units: Array.from({ length: 11 }, (_, i) => `g10u${i + 1}`) },
 ];
 const byId = Object.fromEntries(PATHS.map((p) => [p.id, p]));
 const unitToPath = Object.fromEntries(PATHS.flatMap((p) => p.units.map((u) => [u, p.id])));
