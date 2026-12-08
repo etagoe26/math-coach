@@ -1,0 +1,309 @@
+// Expression reader for high-school answers: turns what she types ("2x^2 − 3(x+1)", "√(x+1)", "sin 30")
+// into a tree, evaluates it, and decides whether two expressions are equal by trying them at many
+// values. Pure: no DOM, no network. Used by answers.js (marking) and the live preview under the box.
+
+const FUNCS = ["sqrt", "sin", "cos", "tan", "log", "ln", "abs"];
+const isLetter = (c) => /[a-zα-ωθ]/i.test(c);
+const isDigit = (c) => c >= "0" && c <= "9";
+
+// ------------------------------------------------------------------ tokens
+// Every token keeps `at`, its position in what she typed, so errors can point at the right spot.
+function tokenize(src) {
+  const toks = [];
+  let s = String(src ?? "");
+  // One trailing "=" (she typed the answer as "… =") is ignored.
+  s = s.replace(/=\s*$/, "");
+  let i = 0;
+  let sp = false;
+  const push = (t, v, at) => { toks.push({ t, v, at, sp }); sp = false; }; // was there a space just before this token?
+  while (i < s.length) {
+    const c = s[i];
+    if (/\s/.test(c)) { i++; sp = true; continue; }
+    if (isDigit(c) || (c === "." && isDigit(s[i + 1] || ""))) {
+      let j = i;
+      while (j < s.length && (isDigit(s[j]) || s[j] === ".")) j++;
+      const txt = s.slice(i, j);
+      if ((txt.match(/\./g) || []).length > 1) return { err: "Too many decimal points", at: i };
+      // A mixed number, "1 2/3" or "−1 2/3": read as (1 + 2/3), when it stands on its own.
+      const prev = toks[toks.length - 1];
+      const mix = /^\s+(\d+)\s*[/÷]\s*(\d+)(?![\d.a-zα-ωθ(^²³])/i.exec(s.slice(j));
+      if (mix && /^\d+$/.test(txt) && (!prev || prev.t === "lp" || (prev.t === "op" && "+-*".includes(prev.v)))) {
+        push("lp", "(", i); push("num", parseFloat(txt), i); push("op", "+", i);
+        push("num", +mix[1], i); push("op", "/", i); push("num", +mix[2], i); push("rp", ")", i);
+        i = j + mix[0].length; sp = false;
+        continue;
+      }
+      push("num", parseFloat(txt), i);
+      i = j; sp = false;
+      continue;
+    }
+    if (c === "²" || c === "³") { push("op", "^", i); push("num", c === "²" ? 2 : 3, i); i++; continue; }
+    if ("+-−–—".includes(c)) { push("op", c === "+" ? "+" : "-", i); i++; continue; }
+    if (c === "*" && s[i + 1] === "*") { push("op", "^", i); i += 2; continue; }
+    if ("*×·⋅".includes(c)) { push("op", "*", i); i++; continue; }
+    if ("/÷".includes(c)) { push("op", "/", i); i++; continue; }
+    if (c === "^") { push("op", "^", i); i++; continue; }
+    if (c === "(" || c === "[" || c === "{") { push("lp", c, i); i++; continue; }
+    if (c === ")" || c === "]" || c === "}") { push("rp", c, i); i++; continue; }
+    if (c === "|") { push("bar", c, i); i++; continue; }
+    if (c === "√") { push("fn", "sqrt", i); i++; continue; }
+    if (c === "π") { push("const", "pi", i); i++; continue; }
+    if (isLetter(c)) {
+      const rest = s.slice(i).toLowerCase();
+      const f = FUNCS.find((n) => rest.startsWith(n));
+      if (f) { push("fn", f, i); i += f.length; continue; }
+      if (rest.startsWith("pi")) { push("const", "pi", i); i += 2; continue; }
+      const v = c.toLowerCase();
+      if (v === "e") push("const", "e", i);
+      else push("var", v, i);
+      i++;
+      // "x2" on a tablet means x²: a single letter followed straight away by a digit.
+      if (v !== "e" && isDigit(s[i] || "")) push("op", "^", i);
+      continue;
+    }
+    return { err: `I don't know the symbol “${c}”`, at: i };
+  }
+  return { toks, end: s.length };
+}
+
+// ------------------------------------------------------------------ parser
+// expr := term (± term)* · term := unary ((× | ÷ | implicit) unary)* · unary := −unary | power
+// power := atom (^ unary)? (right-assoc) · atom := num | var | const | (expr) | |expr| | fn atom
+export function parse(src) {
+  const lx = tokenize(src);
+  if (lx.err) return { ok: false, err: lx.err, at: lx.at };
+  const toks = lx.toks;
+  if (!toks.length) return { ok: false, err: "Nothing typed yet", at: 0 };
+  let p = 0, absDepth = 0;
+  const peek = () => toks[p];
+  const fail = (err, at) => { throw { err, at: at ?? (toks[p] ? toks[p].at : lx.end) }; };
+  const startsAtom = (t) => t && (t.t === "num" || t.t === "var" || t.t === "const" || t.t === "lp" || t.t === "fn" || (t.t === "bar" && absDepth === 0));
+
+  function expr() {
+    let n = term();
+    while (peek() && peek().t === "op" && (peek().v === "+" || peek().v === "-")) {
+      const op = toks[p++].v;
+      n = { t: "op", op, a: n, b: term() };
+    }
+    return n;
+  }
+  function term() {
+    let n = unary();
+    for (;;) {
+      const t = peek();
+      if (t && t.t === "op" && (t.v === "*" || t.v === "/")) { p++; n = { t: "op", op: t.v, a: n, b: unary() }; }
+      else if (startsAtom(t)) {
+        // "2x 3" or "6 7": two numbers side by side with only a space between is almost always a typo.
+        if (t.t === "num" && t.sp) fail("Put an operation (+ − × ÷) or a comma between these", t.at);
+        n = { t: "op", op: "*", a: n, b: power(), implicit: true };
+      }
+      else return n;
+    }
+  }
+  function unary() {
+    const t = peek();
+    if (t && t.t === "op" && t.v === "-") { p++; return { t: "neg", a: unary() }; }
+    if (t && t.t === "op" && t.v === "+") { p++; return unary(); }
+    return power();
+  }
+  function power() {
+    const base = atom();
+    if (peek() && peek().t === "op" && peek().v === "^") { p++; return { t: "op", op: "^", a: base, b: unary() }; }
+    return base;
+  }
+  function atom() {
+    const t = peek();
+    if (!t) fail("Something is missing at the end", lx.end);
+    if (t.t === "num") { p++; return { t: "num", v: t.v }; }
+    if (t.t === "var") { p++; return { t: "var", n: t.v }; }
+    if (t.t === "const") { p++; return { t: "const", n: t.v }; }
+    if (t.t === "lp") {
+      p++;
+      const n = expr();
+      if (!peek() || peek().t !== "rp") fail("A bracket is not closed", peek() ? peek().at : lx.end);
+      p++;
+      return n;
+    }
+    if (t.t === "bar" && absDepth === 0) {
+      p++; absDepth++;
+      const n = expr();
+      absDepth--;
+      if (!peek() || peek().t !== "bar") fail("The | | bars don't match");
+      p++;
+      return { t: "fn", f: "abs", a: n };
+    }
+    if (t.t === "fn") {
+      p++;
+      // A function takes a bracket, or (with no bracket) the next number, letter or power: "sin 30", "√x".
+      const a = peek() && peek().t === "lp" ? atom() : power();
+      return { t: "fn", f: t.v, a };
+    }
+    fail(t.t === "rp" ? "There's an extra closing bracket" : "Something is missing here", t.at);
+  }
+
+  try {
+    const node = expr();
+    if (p < toks.length) fail(toks[p].t === "rp" ? "There's an extra closing bracket" : "I can't read this part", toks[p].at);
+    return { ok: true, node };
+  } catch (e) {
+    if (e && typeof e.at === "number") return { ok: false, err: e.err, at: e.at };
+    return { ok: false, err: "I can't read that", at: 0 };
+  }
+}
+
+// ------------------------------------------------------------------ evaluation
+const RAD = Math.PI / 180;
+/** The value of a parsed expression, or NaN when it is undefined there. Never throws. */
+export function evaluate(node, env = {}, { angle = "deg" } = {}) {
+  const k = angle === "rad" ? 1 : RAD;
+  const go = (n) => {
+    switch (n.t) {
+      case "num": return n.v;
+      case "var": return n.n in env ? env[n.n] : NaN;
+      case "const": return n.n === "pi" ? Math.PI : Math.E;
+      case "neg": return -go(n.a);
+      case "fn": {
+        const a = go(n.a);
+        switch (n.f) {
+          case "sqrt": return a < 0 ? NaN : Math.sqrt(a);
+          case "sin": return Math.sin(a * k);
+          case "cos": return Math.cos(a * k);
+          case "tan": return Math.tan(a * k);
+          case "log": return a <= 0 ? NaN : Math.log10(a);
+          case "ln": return a <= 0 ? NaN : Math.log(a);
+          case "abs": return Math.abs(a);
+        }
+        return NaN;
+      }
+      case "op": {
+        const a = go(n.a), b = go(n.b);
+        switch (n.op) {
+          case "+": return a + b;
+          case "-": return a - b;
+          case "*": return a * b;
+          case "/": return b === 0 ? NaN : a / b;
+          case "^": {
+            // Odd roots of negatives (x^(1/3)) are real; Math.pow says NaN, so handle them.
+            if (a < 0 && !Number.isInteger(b)) {
+              const inv = 1 / b;
+              if (Number.isInteger(Math.round(inv)) && Math.abs(inv - Math.round(inv)) < 1e-9 && Math.round(inv) % 2) return -Math.pow(-a, b);
+              return NaN;
+            }
+            return Math.pow(a, b);
+          }
+        }
+      }
+    }
+    return NaN;
+  };
+  try {
+    const v = go(node);
+    return Number.isFinite(v) ? v : NaN;
+  } catch {
+    return NaN;
+  }
+}
+
+/** Every variable name in a tree. */
+export function varsOf(node, set = new Set()) {
+  if (!node) return set;
+  if (node.t === "var") set.add(node.n);
+  for (const c of [node.a, node.b]) if (c) varsOf(c, set);
+  return set;
+}
+
+/** Operands of a chain of "+" (subtractions become {t:"neg"}) or of "*". */
+export function flatten(node, op) {
+  if (op === "+") {
+    if (node.t === "op" && node.op === "+") return [...flatten(node.a, "+"), ...flatten(node.b, "+")];
+    if (node.t === "op" && node.op === "-") return [...flatten(node.a, "+"), ...flatten(node.b, "+").map((x) => ({ t: "neg", a: x }))];
+    return [node];
+  }
+  if (node.t === "op" && node.op === op) return [...flatten(node.a, op), ...flatten(node.b, op)];
+  return [node];
+}
+
+// Seeded random numbers, so the same two answers always get the same verdict.
+function mulberry32(seed) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Are two expressions equal for every value of their variables? Tries them at random points (half
+ * of them spread around 0, half positive so roots and logs are defined), skipping points where either
+ * side is undefined. Returns null when either side can't be read or too few points are defined.
+ */
+export function equivalent(a, b, { vars = ["x"], angle = "deg", samples = 8 } = {}) {
+  const pa = typeof a === "string" ? parse(a) : { ok: !!a, node: a };
+  const pb = typeof b === "string" ? parse(b) : { ok: !!b, node: b };
+  if (!pa.ok || !pb.ok) return null;
+  const names = [...new Set([...vars, ...varsOf(pa.node), ...varsOf(pb.node)])];
+  const rnd = mulberry32(7);
+  let good = 0;
+  for (let tries = 0; tries < samples * 8 && good < samples; tries++) {
+    const env = {};
+    for (const n of names) env[n] = tries % 2 ? 0.3 + rnd() * 8.7 : -6 + rnd() * 12;
+    const x = evaluate(pa.node, env, { angle }), y = evaluate(pb.node, env, { angle });
+    if (Number.isNaN(x) || Number.isNaN(y)) continue;
+    if (Math.abs(x - y) > 1e-9 * Math.max(1, Math.abs(x), Math.abs(y))) return false;
+    good++;
+  }
+  return good >= 3 ? true : null;
+}
+
+// ------------------------------------------------------------------ pretty preview
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const numTxt = (v) => String(Math.round(v * 1e10) / 1e10);
+const isSum = (n) => n.t === "op" && (n.op === "+" || n.op === "-");
+const simple = (n) => n.t === "num" || n.t === "var" || n.t === "const" || (n.t === "op" && n.op === "^" && simple(n.a));
+
+function html(n) {
+  switch (n.t) {
+    case "num": return numTxt(n.v);
+    case "var": return `<i>${esc(n.n)}</i>`;
+    case "const": return n.n === "pi" ? "π" : "<i>e</i>";
+    case "neg": return `−${isSum(n.a) ? `(${html(n.a)})` : html(n.a)}`;
+    case "fn":
+      if (n.f === "sqrt") return `<span class="rad">√<span class="radicand">${html(n.a)}</span></span>`;
+      if (n.f === "abs") return `|${html(n.a)}|`;
+      return `${n.f}(${html(n.a)})`;
+    case "op": {
+      if (n.op === "+") return n.b.t === "neg" ? `${html(n.a)} − ${html(n.b.a)}` : `${html(n.a)} + ${html(n.b)}`;
+      if (n.op === "-") return `${html(n.a)} − ${isSum(n.b) || n.b.t === "neg" ? `(${html(n.b)})` : html(n.b)}`;
+      if (n.op === "*") {
+        const L = isSum(n.a) ? `(${html(n.a)})` : html(n.a);
+        const R = isSum(n.b) || n.b.t === "neg" ? `(${html(n.b)})` : html(n.b);
+        const joined = n.b.t === "num" || (n.b.t === "op" && n.b.op === "^" && n.b.a.t === "num") ? " × " : "";
+        return `${L}${joined}${R}`;
+      }
+      if (n.op === "/") {
+        if (simple(n.a) && simple(n.b)) return `<span class="frac"><span>${html(n.a)}</span><span>${html(n.b)}</span></span>`;
+        const wrap = (x) => (x.t === "op" || x.t === "neg" ? `(${html(x)})` : html(x));
+        return `${wrap(n.a)} / ${wrap(n.b)}`;
+      }
+      if (n.op === "^") {
+        const B = n.a.t === "op" || n.a.t === "neg" ? `(${html(n.a)})` : html(n.a);
+        return `${B}<sup>${html(n.b)}</sup>`;
+      }
+    }
+  }
+  return "";
+}
+/** Typed text shown as maths (superscripts, a √ bar, stacked fractions). Unreadable text comes back as is. */
+export function toHtml(src) {
+  const r = parse(src);
+  if (r.ok) return html(r.node);
+  // Equations, inequalities and lists: show each readable piece as maths, the rest as typed.
+  const parts = String(src).split(/(=|≤|≥|<|>|≠|,|;)/);
+  if (parts.length < 2) return esc(src);
+  return parts.map((x, i) => {
+    if (i % 2) return ` ${esc(x)} `;
+    const p = parse(x);
+    return p.ok ? html(p.node) : esc(x.trim());
+  }).join("").trim();
+}

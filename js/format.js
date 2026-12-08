@@ -7,11 +7,12 @@ export function fmt(s) {
   if (typeof s === "object" && s.code != null) {
     return (s.prompt ? `<p>${fmt(s.prompt)}</p>` : "") + `<pre class="code">${esc(s.code)}</pre>`;
   }
-  return String(s).replace(/\^\{?(-?[\dnt]+)\}?/g, "<sup>$1</sup>");
+  return String(s).replace(/\^\{?([-−]?[\dnt]+)\}?/g, "<sup>$1</sup>");
 }
 
 export const STRAND_COLOR = {
   Number: "#2f6db5", Algebra: "#2e8b57", Data: "#8e44ad", "Spatial Sense": "#d35400", "Financial Literacy": "#16808a",
+  "Geometry & Measurement": "#d35400",
 };
 
 export function shuffle(a) {

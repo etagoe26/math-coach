@@ -15,7 +15,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "release" / "math-coach-site"
 ZIP = ROOT / "release" / "math-coach-site.zip"
 
-FILES = ["index.html", "manifest.webmanifest", "sw.js", "css/styles.css", "INSTALL.md", "tests.html"]
+FILES = ["index.html", "manifest.webmanifest", "sw.js", "css/styles.css", "INSTALL.md", "tests.html", "tests-hs.html"]
 FILES += [f"js/{p.name}" for p in sorted((ROOT / "js").glob("*.js"))]
 FILES += [f"icons/{p.name}" for p in sorted((ROOT / "icons").glob("*.png"))]
 

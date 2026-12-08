@@ -337,3 +337,27 @@ body.locked .install-banner { bottom: calc(16px + env(safe-area-inset-bottom)); 
 .s-qs li { margin: 8px 0; }
 .s-qs li.no { color: #7a2418; }
 .s-old { margin: 4px 0; }
+
+/* ---------- high school: graphs, maths preview, choices, locks ---------- */
+.graph { display: block; width: 100%; max-width: 340px; margin: 8px auto; background: #fff; border-radius: 8px; }
+.expr-preview { min-height: 1.6em; margin: 6px 2px 2px; font-size: 1.25rem; font-family: "Times New Roman", Georgia, serif; }
+.expr-preview .muted { font-family: system-ui, sans-serif; font-size: .8rem; margin-right: 6px; }
+.rad { white-space: nowrap; }
+.radicand { border-top: 1.5px solid currentColor; padding: 0 2px; margin-left: 1px; }
+.frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; font-size: .85em; margin: 0 2px; }
+.frac > span:first-child { border-bottom: 1.5px solid currentColor; padding: 0 3px; }
+.choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 10px 0; }
+.choice-grid.text { grid-template-columns: 1fr; }
+.choice { position: relative; display: block; text-align: left; padding: 8px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); font: inherit; color: inherit; cursor: pointer; }
+.choice.on { border-color: var(--blue); background: var(--soft); }
+.choice .graph { margin: 0 auto; }
+.choice-letter { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--blue); color: #fff; font-weight: 800; }
+.choice-grid:not(.text) .choice-letter { position: absolute; top: 6px; left: 6px; }
+.answer-row + .answer-row { margin-top: 8px; }
+.tile.locked { opacity: .9; background: repeating-linear-gradient(135deg, #fff, #fff 10px, #f4f6fa 10px, #f4f6fa 20px); flex-wrap: wrap; }
+.tile.locked .lockbar { flex-basis: 100%; height: 8px; border-radius: 6px; background: #e3e8f0; overflow: hidden; }
+.tile.locked .lockbar > div, .lock-screen .lockbar > div { height: 100%; background: var(--green); }
+.lock-screen .lockbar { height: 12px; border-radius: 8px; background: #e3e8f0; overflow: hidden; margin: 10px 0; }
+.lock-screen ul { padding-left: 0; list-style: none; }
+.lock-screen li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.unlock-toast { background: #eafaf0; border: 2px solid var(--green); border-radius: 12px; padding: 10px 14px; margin: 10px 0; font-weight: 700; }

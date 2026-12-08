@@ -12,7 +12,7 @@ const fmtDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getD
 export const today = () => fmtDate(new Date());
 
 const fresh = () => ({
-  v: 1, name: "", created: today(), placement: null, units: {}, mistakes: {}, days: [], lock: null, tests: [],
+  v: 1, name: "", created: today(), placement: null, units: {}, mistakes: {}, days: [], lock: null, tests: [], unlocked: {},
   settings: { fingerDraws: true, penSeen: false, lastBackup: null, persisted: false },
   coach: freshCoach(),
 });
@@ -20,7 +20,7 @@ const fresh = () => ({
 // "fixed it on the second try" count, mistakes fixed, and badges earned (id -> date).
 const freshCoach = () => ({ byDay: {}, bestRun: 0, retries: 0, fixed: 0, correct: 0, badges: {} });
 
-const normalize = (s) => ({ ...fresh(), ...s, settings: { ...fresh().settings, ...(s.settings || {}) }, coach: { ...freshCoach(), ...(s.coach || {}) } });
+const normalize = (s) => ({ ...fresh(), ...s, unlocked: { ...(s.unlocked || {}) }, settings: { ...fresh().settings, ...(s.settings || {}) }, coach: { ...freshCoach(), ...(s.coach || {}) } });
 
 function readKid(id) {
   try {
@@ -190,12 +190,16 @@ function hash(s) {
 }
 export const qkey = (item) => item.key || "q:" + hash(JSON.stringify(item.q) + "|" + JSON.stringify(item.a));
 
+// High-school answer fields a saved mistake needs so it can be marked the same way next time.
+const HS_FIELDS = ["kind", "form", "vars", "angle", "keys", "restrict", "choices"];
 export function recordMistake(item, given) {
   const k = qkey(item);
   const m = state.mistakes[k] || { count: 0 };
   state.mistakes[k] = {
     ...m, unitId: item.unitId, q: item.q, a: item.a, strict: !!item.strict, self: !!item.self,
     head: item.head || "", fig: item.fig || null, steps: item.steps || null, traps: item.traps || null, given, d: today(), fixed: false, count: m.count + 1,
+
+    ...Object.fromEntries(HS_FIELDS.filter((f) => item[f] != null).map((f) => [f, item[f]])),
   };
   save();
 }

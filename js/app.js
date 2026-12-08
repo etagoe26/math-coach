@@ -2,6 +2,9 @@ import { UNITS as G8, FINAL_REVIEW } from "./content.js";
 import { FOUNDATIONS } from "./foundations.js";
 import { hintsFor } from "./hints8.js";
 import { GEN8 } from "./gen8.js";
+import { G9 } from "./g9.js";
+import { GEN9 } from "./gen9.js";
+import { progress, isOpen, refreshUnlocks, unitOpen, devUnlock, pathOf, pathById, REQUIRED_LEVEL } from "./paths.js";
 import { TIER_LABEL, startTier, afterSession, afterConfidence, afterReview, isDue, unitWeight, weightedPick } from "./adapt.js";
 import { fmt, esc, STRAND_COLOR, shuffle } from "./format.js";
 import { plain } from "./checker.js";
@@ -16,23 +19,34 @@ import {
   today, home, kids, activeKid, switchKid, addKid, removeKid, exportAll, importAll, resetAll, kidState, log,
 } from "./store.js";
 
-const ALL = [...FOUNDATIONS, ...G8];
-const byId = Object.fromEntries(ALL.map((u) => [u.id, u]));
+// Every unit the app has; openAll() is the ones she can use now (high-school courses stay locked
+// until the course before is done: see paths.js).
+const EVERY = [...FOUNDATIONS, ...G8, ...G9];
+const byId = Object.fromEntries(EVERY.map((u) => [u.id, u]));
+const DEV = devUnlock(); // ?dev=unlock, local preview server only
+const isUnitOpen = (id) => unitOpen(id, state.unlocked, DEV);
+const openAll = () => EVERY.filter((u) => isUnitOpen(u.id));
+const g9Open = () => isOpen("g9", state.unlocked, DEV);
+let unlockNews = []; // paths opened since Home was last shown
+function checkUnlocks() {
+  const opened = refreshUnlocks(state.unlocked, unitLevel, today());
+  if (opened.length) { saveNow(); unlockNews.push(...opened); }
+}
 const lookup = (id) => byId[id];
 const main = document.getElementById("main");
 let current = null;
 
-const unitLabel = (u) => (u.grade === "F" ? `F${u.num}` : `${u.num}`);
+const unitLabel = (u) => (u.grade === "F" ? `F${u.num}` : u.grade === 9 ? `G9-${u.num}` : `${u.num}`);
 // How long since the last backup file was saved: null = never. Progress lives only on this tablet.
 const lastBackup = () => home.lastBackup || state.settings.lastBackup;
 const daysSinceBackup = () => (lastBackup()
   ? Math.round((new Date(today()) - new Date(lastBackup())) / 864e5) : null);
 const backupDue = () => { const d = daysSinceBackup(); return state.days.length >= 3 && (d === null || d >= 30); };
-const unitPath = (u) => (u.grade === "F" ? `Foundations ${u.num}` : `Grade 8 · Unit ${u.num}`);
+const unitPath = (u) => (u.grade === "F" ? `Foundations ${u.num}` : `Grade ${u.grade} · Unit ${u.num}`);
 
 // ------------------------------------------------------------------ item builders
 // Units whose answers use π ≈ 3.14: the real π, or rounding to 1 decimal, is also accepted.
-const PI_UNITS = new Set(["g8u14", "g8u15"]);
+const PI_UNITS = new Set(["g8u14", "g8u15", "g9u11"]);
 function g8Items(u) {
   const out = [];
   const figFor = {};
@@ -57,11 +71,12 @@ function g8Items(u) {
 }
 // One fresh question for a unit at a tier (1 warm-up, 2 core, 3 challenge): Foundations and Grade 8 alike.
 function makeItem(u, tier = 2) {
+  if (u.grade === 9) return { unitId: u.id, ...GEN9[u.id](tier), approx: PI_UNITS.has(u.id), self: false };
   const g = u.grade === "F" ? u.gen(tier) : GEN8[u.id](tier);
   return { unitId: u.id, q: g.q, a: g.a, strict: g.strict, head: g.head, steps: g.steps, traps: g.traps, approx: PI_UNITS.has(u.id), self: false };
 }
 // The "explain your thinking" questions that end a unit's practice.
-const explainItems = (u) => (u.grade === "F"
+const explainItems = (u) => (u.grade !== 8
   ? [{ key: `${u.id}-explain`, unitId: u.id, q: u.explain.q, a: u.explain.a, self: true, head: "Think about it" }]
   : g8Items(u).filter((it) => it.self && u.parts.some((p) => p.kind === "explain" && p.q === it.q)));
 const ADAPTIVE_COUNT = 10;
@@ -80,7 +95,7 @@ function fItems(u) {
 }
 const unitItems = (u) => (u.grade === "F" ? fItems(u) : g8Items(u));
 // Older saved mistakes have no Grade 8 hints, so fill them in from hints8.js.
-const mistakeItems = () => openMistakes().map((m) => {
+const mistakeItems = () => openMistakes().filter((m) => isUnitOpen(m.unitId)).map((m) => {
   const h = m.steps ? {} : hintsFor(m.unitId, m.q, m.self);
   return { ...m, key: m.key, steps: m.steps || h.steps || null, traps: m.traps || h.traps || null, approx: PI_UNITS.has(m.unitId) };
 });
@@ -90,9 +105,11 @@ const mistakeItems = () => openMistakes().map((m) => {
 // at the level that unit is at for her now.
 function dailyItems() {
   const out = shuffle(mistakeItems()).slice(0, 3);
-  const due = shuffle(ALL.filter((u) => isDue(state.units[u.id], today()))).slice(0, 3);
+  const due = shuffle(openAll().filter((u) => isDue(state.units[u.id], today()))).slice(0, 3);
   for (const u of due) out.push({ ...makeItem(u, startTier(state.units[u.id])), review: true });
-  const started = ALL.filter((u) => state.units[u.id]?.sessions.length);
+  // Once Grade 9 is open, new practice comes from Grade 9 (older units still come back when due).
+  let started = openAll().filter((u) => state.units[u.id]?.sessions.length);
+  if (g9Open()) { const g9s = started.filter((u) => u.grade === 9); started = g9s.length ? g9s : [G9[0]]; }
   const pool = started.length ? started.map((u) => [u, unitWeight(state.units[u.id], unitLevel(u.id))])
     : [[lookup(state.placement?.start) || FOUNDATIONS[0], 1]];
   for (let guard = 0; out.length < 10 && guard < 200; guard++) {
@@ -179,15 +196,50 @@ function viewWho() {
   main.querySelector(".who").addEventListener("click", (e) => {
     const b = e.target.closest(".who-kid");
     if (!b) return;
-    if (b.dataset.id !== home.active) { switchKid(b.dataset.id); childUnlocked = false; }
+    if (b.dataset.id !== home.active) { switchKid(b.dataset.id); childUnlocked = false; checkUnlocks(); }
     setPicked(true);
     location.hash = "#/";
     route();
   });
 }
 
+// Grade 9 on Home: its units when open, otherwise one locked tile with Grade 8 progress.
+function grade9Section() {
+  const p = pathById("g9");
+  if (!g9Open()) {
+    const pr = progress("g9", unitLevel);
+    return `<h2><span class="step">3</span> Grade 9 <small>${p.code} · locked</small></h2>
+      <a class="tile locked" href="#/locked/g9" style="--c:#8a96a8"><span class="num">\u{1F512}</span>
+        <span class="t">Grade 9 (${p.code})<br><small class="muted">${pr.done} of ${pr.total} Grade 8 units at Level ${REQUIRED_LEVEL}+</small></span>
+        <span class="lockbar"><div style="width:${Math.round((pr.done / pr.total) * 100)}%"></div></span></a>`;
+  }
+  const by = {};
+  for (const u of G9) (by[u.strand] ||= []).push(u);
+  return `<h2><span class="step">3</span> Grade 9 <small>${p.code} · Ontario curriculum</small></h2>
+    ${Object.entries(by).map(([s, us]) => `<h3 class="strand" style="--c:${STRAND_COLOR[s]}">${esc(s)}</h3>
+      <div class="tiles">${us.map((u) => tile(u)).join("")}</div>`).join("")}
+    <a class="tile final" href="#/practice/mixed-g9" style="--c:#c0392b"><span class="num">★</span><span class="t">Grade 9 Mixed Review</span></a>`;
+}
+
+function viewLocked(pathId) {
+  const p = pathById(pathId) || pathById("g9");
+  if (isOpen(p.id, state.unlocked, DEV)) { location.replace("#/"); return; }
+  setNav("home");
+  const pr = progress(p.id, unitLevel);
+  setView(`<div class="card lock-screen">
+      <a class="back" href="#/">← Home</a>
+      <div class="big">\u{1F512}</div>
+      <h1>${esc(p.title)} (${esc(p.code)}) is locked</h1>
+      <p>${esc(p.title.replace(" Mathematics", ""))} opens when every ${esc(p.needTitle)} unit is at <b>Level ${REQUIRED_LEVEL} (${LEVEL_TEXT[REQUIRED_LEVEL]})</b> or higher.</p>
+      <div class="lockbar"><div style="width:${Math.round((pr.done / pr.total) * 100)}%"></div></div>
+      <p class="muted">${pr.done} of ${pr.total} done. ${pr.missing.length} to go:</p>
+      <ul>${pr.missing.map((id) => { const u = lookup(id); return `<li><a href="#/u/${id}">${esc(unitPath(u))}: ${esc(u.title)}</a><span class="muted">${LEVEL_TEXT[unitLevel(id)]}</span></li>`; }).join("")}</ul>
+    </div>`, "Locked - Math Coach");
+}
+
 function viewHome() {
   setNav("home");
+  const news = unlockNews.splice(0).map((id) => `<div class="unlock-toast">\u{1F389} ${esc(pathById(id).title.replace(" Mathematics", ""))} is open! You finished every ${esc(pathById(id).needTitle)} unit at Level ${REQUIRED_LEVEL} or higher.</div>`).join("");
   const n = Object.values(state.units).reduce((a, u) => a + u.sessions.length, 0);
   const recent = Object.entries(state.units).filter(([, u]) => u.last).sort((a, b) => (a[1].last < b[1].last ? 1 : -1))[0];
   const ru = recent && lookup(recent[0]);
@@ -195,7 +247,7 @@ function viewHome() {
   const start = state.placement?.start;
   const g8ByStrand = {};
   for (const u of G8) (g8ByStrand[u.strand] ||= []).push(u);
-  const next = nextStep({ path: ALL, title: (u) => `${unitPath(u)}: ${u.title}` });
+  const next = nextStep({ path: openAll(), title: (u) => `${unitPath(u)}: ${u.title}` });
   const toast = badgeToast(checkBadges()); // e.g. a streak badge earned just by coming back today
   setView(`
     <section class="coach-card">
@@ -212,7 +264,7 @@ function viewHome() {
         <a class="btn primary big-btn" href="${next.href}">${esc(next.label)} →</a>
         <p class="muted small">${esc(next.why)}</p>
       </div>
-      ${toast}
+      ${toast}${news}
     </section>
     <div class="quick">
       ${!state.placement ? `<a class="qcard-link accent" href="#/practice/placement"><span class="ic">\u{1F9ED}</span><b>Find my starting point</b><small>20 quick questions to see where to begin</small></a>` : ""}
@@ -228,14 +280,14 @@ function viewHome() {
       ${Object.entries(g8ByStrand).map(([s, us]) => `<h3 class="strand" style="--c:${STRAND_COLOR[s]}">${esc(s)}</h3>
         <div class="tiles">${us.map((u) => tile(u)).join("")}</div>`).join("")}
       <a class="tile final" href="#/practice/final" style="--c:#c0392b"><span class="num">★</span><span class="t">Grade 8 Final Mixed Review</span></a>
-      <h2><span class="step">3</span> Grade 9 <small>coming next</small></h2>
-      <div class="card soon">Grade 9 math (linear relations, exponents, data and financial literacy) will be added here. Master Grade 8 first!</div>
+      ${grade9Section()}
     </section>`, "Math Coach");
 }
 
 function viewUnit(id, tab = "learn") {
   const u = lookup(id);
   if (!u) return viewHome();
+  if (!isUnitOpen(id)) return viewLocked(pathOf(id));
   setNav("home");
   const rec = state.units[id];
   const tabs = [["learn", "\u{1F4D6} Learn"], ["practice", "✏️ Practice"], ["notes", "\u{1F4D3} My Notes"]];
@@ -268,7 +320,7 @@ function viewUnit(id, tab = "learn") {
     });
   } else if (tab === "practice") {
     const n = ADAPTIVE_COUNT + explainItems(u).length, tier = startTier(rec);
-    const wb = u.grade === "F" ? [] : g8Items(u);
+    const wb = u.grade === 8 ? g8Items(u) : [];
     body.innerHTML = `<div class="card center-text">
       <div class="big">✏️</div>
       <h2>${n} questions</h2>
@@ -293,12 +345,14 @@ function startUnitPractice(u, host, workbook = false) {
     unitLookup: lookup,
     exitHref: `#/u/${u.id}`,
     confidence: true,
+    machineLevel: u.grade === 9, // self-marked answers don't count toward high-school levels
     onFinish: ({ score, total, cap, endTier }) => {
       recordSession(u.id, score, total, cap);
       const rec = unitRec(u.id);
       if (endTier) rec.tier = endTier;
       afterSession(rec, unitLevel(u.id), today());
       save();
+      checkUnlocks();
     },
     onConfidence: (n) => { const rec = unitRec(u.id); rec.confidence = n; afterConfidence(rec, n, today()); save(); },
     onAgain: () => startUnitPractice(u, host, workbook),
@@ -311,6 +365,7 @@ function viewPractice(kind) {
     daily: { title: "Daily 10", items: dailyItems, exit: "#/" },
     mistakes: { title: "My Mistakes", items: () => shuffle(mistakeItems()).slice(0, 15), exit: "#/review" },
     final: { title: "Grade 8 Final Mixed Review", items: finalItems, exit: "#/review" },
+    "mixed-g9": g9Open() ? { title: "Grade 9 Mixed Review", items: () => buildTest(G9.map((u) => u.id), 20, (id, t) => makeItem(lookup(id), t)), exit: "#/" } : null,
     placement: { title: "Find my starting point", items: placementItems, exit: "#/", oneTry: true },
   }[kind];
   if (!cfg) return viewHome();
@@ -324,11 +379,12 @@ function viewPractice(kind) {
   }
   const begin = () => {
     current = runPractice(host, {
-      title: cfg.title, items: kind === "daily" || kind === "placement" ? cfg.items() : items, unitLookup: lookup,
+      title: cfg.title, items: kind === "daily" || kind === "placement" || kind === "mixed-g9" ? cfg.items() : items, showTopic: kind === "mixed-g9", unitLookup: lookup,
       exitHref: cfg.exit, oneTry: cfg.oneTry, session: { kind, mode: "practice" },
       onAgain: begin,
       onFinish: ({ score, total, results }) => {
         if (kind === "final") recordSession("final", score, total);
+        if (kind === "mixed-g9") recordSession("mixed-g9", score, total);
         if (kind === "daily") {
           for (const r of results) if (r.item.review) afterReview(unitRec(r.item.unitId), r.correct, today());
           save();
@@ -370,8 +426,8 @@ const KIND_LABEL = { unit: "Unit practice", workbook: "Workbook questions", dail
   final: "Grade 8 Final Mixed Review", placement: "Starting-point check", topics: "Test myself" };
 const topicGroups = () => {
   const g = [["Foundations", FOUNDATIONS]];
-  for (const u of G8) {
-    const name = `Grade 8 · ${u.strand}`, row = g.find((x) => x[0] === name);
+  for (const u of [...G8, ...(g9Open() ? G9 : [])]) {
+    const name = `Grade ${u.grade} · ${u.strand}`, row = g.find((x) => x[0] === name);
     row ? row[1].push(u) : g.push([name, [u]]);
   }
   return g;
@@ -440,7 +496,7 @@ function viewTest() {
 }
 
 function startTopicSession() {
-  const ids = ALL.map((u) => u.id).filter((id) => pick.topics.includes(id)), n = pick.n, mode = pick.mode;
+  const ids = openAll().map((u) => u.id).filter((id) => pick.topics.includes(id)), n = pick.n, mode = pick.mode;
   if (!ids.length) { location.replace("#/test"); return; }
   setNav("test");
   setView(`<div id="pr"></div>`, "Test myself - Math Coach");
@@ -591,7 +647,7 @@ function viewMe() {
   setNav("me");
   checkBadges();
   const totalQ = Object.values(state.units).reduce((a, u) => a + u.sessions.reduce((b, s) => b + s.t, 0), 0);
-  const counts = [4, 3, 2, 1].map((lv) => [lv, ALL.filter((u) => unitLevel(u.id) === lv).length]);
+  const counts = [4, 3, 2, 1].map((lv) => [lv, openAll().filter((u) => unitLevel(u.id) === lv).length]);
   setView(`<h1 class="page-title">${esc(state.name)}'s progress</h1>${switchLink()}
     <div class="stats">
       <div><b>${streak()}</b><small>day streak</small></div>
@@ -604,7 +660,7 @@ function viewMe() {
     <div class="card"><div class="eyebrow">My badges · ${Object.keys(state.coach.badges).length} of ${BADGES.length}</div>${badgeShelf()}</div>
     <div class="card"><div class="eyebrow">My units</div>
       <div class="row wrap">${counts.map(([lv, n]) => `<span class="lv l${lv}">L${lv}</span> ${n} · ${LEVEL_TEXT[lv]}`).join(" &nbsp; ")}</div>
-      <div class="tiles">${ALL.filter((u) => state.units[u.id]).map((u) => tile(u)).join("") || `<p class="muted">Finish a practice session to see your units here.</p>`}</div>
+      <div class="tiles">${openAll().filter((u) => state.units[u.id]).map((u) => tile(u)).join("") || `<p class="muted">Finish a practice session to see your units here.</p>`}</div>
     </div>
     <a class="qcard-link" href="#/parent"><span class="ic">\u{1F510}</span><b>Grown-ups area</b>
       <small>${hasPin("parent") ? "Needs the parent PIN" : "Set up a parent PIN"}: progress details, teaching tips, backup and settings</small>
@@ -662,7 +718,7 @@ function searchCard() {
       <label class="field">From <input type="date" id="s-from" value="${f}" max="${today()}"></label>
       <label class="field">To <input type="date" id="s-to" value="${t}" max="${today()}"></label>
       <label class="field">Topic <select id="s-topic"><option value="">Any topic</option>
-        ${ALL.map((u) => `<option value="${u.id}">${esc(unitLabel(u))}. ${esc(u.title)}</option>`).join("")}</select></label>
+        ${openAll().map((u) => `<option value="${u.id}">${esc(unitLabel(u))}. ${esc(u.title)}</option>`).join("")}</select></label>
       <label class="field">Show <select id="s-show"><option value="">Everything</option><option value="miss">Only mistakes</option></select></label>
     </div>
     <div class="row wrap">
@@ -756,7 +812,7 @@ function wireSearch() {
 }
 
 function viewParentArea() {
-  const rows = ALL.map((u) => {
+  const rows = openAll().map((u) => {
     const r = state.units[u.id];
     const lv = unitLevel(u.id);
     return `<tr><td>${unitLabel(u)}</td><td>${esc(u.title)}</td><td>${r?.best ? `${r.best.s}/${r.best.t}` : "–"}</td>
@@ -764,7 +820,7 @@ function viewParentArea() {
       <td>${r?.sessions.length ? TIER_LABEL[startTier(r)] : "–"}</td><td>${r?.review ? esc(r.review.due) : "–"}</td>
       <td>${r?.sessions.length || 0}</td><td>${esc(r?.last || "–")}</td></tr>`;
   }).join("");
-  const tips = G8.map((u) => `<details><summary>${u.num}. ${esc(u.title)}</summary>${u.tips.map((t) => `<p>${fmt(t)}</p>`).join("")}</details>`).join("");
+  const tips = [...G8, ...(g9Open() ? G9 : [])].map((u) => `<details><summary>${esc(unitLabel(u))}. ${esc(u.title)}</summary>${u.tips.map((t) => `<p>${fmt(t)}</p>`).join("")}</details>`).join("");
   const childOn = hasPin("child");
   setView(`<div class="row between"><h1 class="page-title">\u{1F510} Grown-ups area</h1>
       <a class="btn ghost small" href="#/me" id="lockbtn">\u{1F512} Lock &amp; exit</a></div>
@@ -927,6 +983,7 @@ function routeInner() {
   if (hasPin("child") && !childUnlocked) return viewChildLock();
   if (a === "parent") return viewParent();
   if (a === "u") return viewUnit(b, c);
+  if (a === "locked") return viewLocked(b);
   if (a === "practice") return viewPractice(b);
   if (a === "review") return viewReview();
   if (a === "test") return b === "go" ? startTopicSession() : viewTest();
@@ -937,6 +994,7 @@ function routeInner() {
   return viewHome();
 }
 window.addEventListener("hashchange", route);
+checkUnlocks(); // e.g. a backup from before v17 restored with Grade 8 already done
 route();
 autoOffer("Math Coach", "mathcoach"); // pops up "Put Math Coach on the home screen" when opened in the browser
 window.__mcReady = true; // the start-up safety net in index.html can stand down
