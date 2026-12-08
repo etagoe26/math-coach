@@ -13,6 +13,7 @@ export function fmt(s) {
 export const STRAND_COLOR = {
   Number: "#2f6db5", Algebra: "#2e8b57", Data: "#8e44ad", "Spatial Sense": "#d35400", "Financial Literacy": "#16808a",
   "Geometry & Measurement": "#d35400",
+  "Analytic Geometry": "#2f6db5", "Quadratic Relations": "#2e8b57", Trigonometry: "#d35400",
 };
 
 export function shuffle(a) {

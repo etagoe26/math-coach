@@ -19,9 +19,16 @@ COURSES = {
                  "or unclear: nothing is published until you say OK.",
         "units": ("js/g9.js", "G9"), "makers": ("js/gen9.js", "GEN9"),
     },
+    "g10": {
+        "title": "Math Coach Grade 10 (MPM2D): lessons for review",
+        "intro": "Every Grade 10 lesson, and sample questions at each level with the answer, the hints and the "
+                 "mistake messages. In the app the numbers change every time. Please note anything that is wrong "
+                 "or unclear: nothing is published until you say OK.",
+        "units": ("js/g10.js", "G10"), "makers": ("js/gen10.js", "GEN10"),
+    },
 }
 ORDER = ["js/format.js", "js/expr.js", "js/answers.js", "js/checker.js", "js/figures.js",
-         "js/g9.js", "js/gen9.js", "tools/review_render.js"]
+         "js/gen-util.js", "js/g9.js", "js/gen9.js", "js/g10.js", "js/gen10.js", "tools/review_render.js"]
 
 
 def wrap(rel):

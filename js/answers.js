@@ -197,7 +197,13 @@ function markEq(given, item, opts) {
   const lhsVar = /^\s*[a-z]\s*$/i.test(m[0]) ? m[0].trim().toLowerCase() : null;
   if (!g) {
     // She wrote just the right-hand side ("2x + 3" for y = 2x + 3): compare it with the model's.
-    if (!lhsVar) return markExpr(given, { ...item, a: m[1], form: null }, opts);
+    // Not for "x^2 + y^2 = 25": a bare number there isn't an equation of the circle.
+    if (!lhsVar) {
+      if (!parse(given).ok) return unreadable(parse(given));
+      const t = (item.traps || []).find((tr) => typeof tr.v === "string" && sides(tr.v)
+        && multiple(`(${m[0]})-(${given})`, `(${sides(tr.v)[0]})-(${sides(tr.v)[1]})`, opts.vars) === true);
+      return res(false, "ok", t ? t.msg : `Write the whole equation, starting ${m[0].trim()} = …`);
+    }
     g = [lhsVar, given];
   }
   const pl = parse(g[0]), pr = parse(g[1]);
@@ -207,7 +213,12 @@ function markEq(given, item, opts) {
   const gl = g[0].trim().toLowerCase();
   if (lhsVar && gl === lhsVar) ok = equivalent(g[1], m[1], opts) === true;
   else ok = multiple(`(${g[0]})-(${g[1]})`, `(${m[0]})-(${m[1]})`, opts.vars) === true;
-  if (!ok) return res(false, "ok", trapMsg(given, item, opts));
+  if (!ok) {
+    const t = (item.traps || []).find((tr) => typeof tr.v === "string" && sides(tr.v)
+      && multiple(`(${g[0]})-(${g[1]})`, `(${sides(tr.v)[0]})-(${sides(tr.v)[1]})`, opts.vars) === true);
+    return res(false, "ok", t ? t.msg : trapMsg(given, item, opts));
+  }
+  if (item.form === "vertex" && !isVertex(pr.node)) return res(false, "wrong-form", FORM_MSG.vertex);
   if (item.form === "slope-intercept") {
     const yOnRight = varsOf(pr.node).has(lhsVar || "y");
     if (!lhsVar || gl !== lhsVar || yOnRight) return res(false, "wrong-form", FORM_MSG["slope-intercept"]);
@@ -217,32 +228,56 @@ function markEq(given, item, opts) {
 
 const splitList = (s) => clean(s).replace(/^\{|\}$/g, "").split(/,|;|\bor\b|\band\b/i).map((x) => x.trim()).filter(Boolean);
 const dropName = (s) => s.replace(/^[a-zθ]\s*=\s*/i, "");
+// "(3 ± √5)/2" stands for two answers: (3 + √5)/2 and (3 − √5)/2.
+const expandPm = (list) => list.flatMap((x) => (x.includes("±") ? [x.replace("±", "+"), x.replace("±", "−")] : [x]));
+const uniq = (vs) => vs.filter((v, i) => vs.findIndex((w) => same(v, w)) === i);
 function markSet(given, item) {
   const mv0 = splitList(item.a).map((x) => num(dropName(x)));
   // "between 6 and 7", "6 to 7", "6-7" for a pair like "6, 7".
   given = String(given).replace(/^\s*between\s+/i, "").replace(/\s+to\s+/i, ", ");
   const dash = /^\s*(\d+(?:\.\d+)?)\s*[-−–—]\s*(\d+(?:\.\d+)?)\s*$/.exec(given);
   if (dash && mv0.length === 2 && mv0.every((v) => v >= 0)) given = `${dash[1]}, ${dash[2]}`;
-  const gv = splitList(given).map((x) => num(dropName(x)));
-  const mv = splitList(item.a).map((x) => num(dropName(x)));
+  const gv = uniq(expandPm(splitList(given).map(dropName)).map(num));
+  const mv = uniq(expandPm(splitList(item.a).map(dropName)).map(num));
   if (gv.some((v) => Number.isNaN(v))) {
     const bad = splitList(given).find((x) => Number.isNaN(num(dropName(x))));
     const r = parse(dropName(bad || given));
     return r.ok ? res(false) : unreadable({ err: r.err, at: Math.max(0, given.indexOf(bad || "")) + r.at });
   }
-  if (gv.length !== mv.length) return res(false, "ok", trapMsg(given, item, {}));
+  // A trap written as a list ("x = −4, x = −2", "x = (−7 ± √85)/6") matches the same values in any order.
+  const key = (vs) => [...vs].sort((x, y) => x - y);
+  const setTrap = () => {
+    const g = key(gv);
+    const t = (item.traps || []).find((tr) => { const v = key(uniq(expandPm(splitList(String(tr.v)).map(dropName)).map(num))); return v.length === g.length && v.every((x, i) => same(x, g[i])); });
+    return t ? t.msg : trapMsg(given, item, {});
+  };
+  if (gv.length !== mv.length) return res(false, "ok", setTrap());
   const a = [...gv].sort((x, y) => x - y), b = [...mv].sort((x, y) => x - y);
-  return a.every((v, i) => same(v, b[i])) ? res(true) : res(false, "ok", trapMsg(given, item, {}));
+  if (a.every((v, i) => same(v, b[i]))) return res(true);
+  // Rounded decimals for an "exact" question: right values, wrong form.
+  if (item.form === "exact" && hasDecimal(given) && a.every((v, i) => Math.abs(v - b[i]) <= 0.051)) return res(false, "wrong-form", FORM_MSG.exact);
+  return res(false, "ok", setTrap());
 }
 
 function tuple(s) {
   const t = clean(s).replace(/^[a-z]\s*=\s*/i, "").replace(/^[[(⟨<]\s*|\s*[\])⟩>]$/g, "");
   return t.split(",").map((x) => num(x.trim()));
 }
+// "x = 2, y = −1" (any order) → [2, −1], using the question's variable names.
+function named(s, vars) {
+  const parts = clean(s).split(/,|;|\band\b/i).map((x) => x.trim()).filter(Boolean);
+  if (parts.length !== vars.length || !parts.every((x) => /^[a-z]\s*=/i.test(x))) return null;
+  const by = Object.fromEntries(parts.map((x) => [x[0].toLowerCase(), num(x.replace(/^[a-z]\s*=\s*/i, ""))]));
+  return vars.every((v) => v in by) ? vars.map((v) => by[v]) : null;
+}
 function markPoint(given, item) {
-  const g = tuple(given), m = tuple(item.a);
+  const vars = item.vars && item.vars.length > 1 ? item.vars : ["x", "y", "z"].slice(0, tuple(item.a).length);
+  const g = named(given, vars) || tuple(given), m = tuple(item.a);
   if (g.some(Number.isNaN)) return res(false);
-  return res(g.length === m.length && g.every((v, i) => same(v, m[i])));
+  const eq = (u, w) => u.length === w.length && u.every((v, i) => same(v, w[i]));
+  if (eq(g, m)) return res(true);
+  const t = (item.traps || []).find((tr) => typeof tr.v === "string" && eq(g, named(tr.v, vars) || tuple(tr.v)));
+  return res(false, "ok", t ? t.msg : null);
 }
 function vectorOf(s) {
   const t = clean(s);
