@@ -47,6 +47,7 @@ const escT = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&
  * segments?: [{ from: [x, y], to: [x, y] }], vectors?: [{ from, to, label? }],
  * asymptotes?: [{ x } | { y }], scatter?: [[x, y], ...], angle?: "deg" | "rad" }
  */
+const gcdI = (a, b) => (b ? gcdI(b, a % b) : a);
 export function graph(spec) {
   const W = 320, P = 26;
   const [x0, x1] = spec.x, [y0, y1] = spec.y;
@@ -56,9 +57,12 @@ export function graph(spec) {
   const ystep = spec.ystep || spec.step || Math.max(1, Math.round((y1 - y0) / 10));
   let g = "";
   // grid and tick labels
-  for (let x = Math.ceil(x0 / step) * step; x <= x1 + 1e-9; x += step) {
+  // spec.xpi = n: x ticks every π/n, labelled π/2, π, 3π/2, ...
+  const xs = spec.xpi ? Math.PI / spec.xpi : step;
+  const piLab = (k) => { const n = spec.xpi, g0 = gcdI(Math.abs(k), n), a = Math.abs(k) / g0, d = n / g0; return `${k < 0 ? "−" : ""}${a === 1 ? "" : a}π${d === 1 ? "" : `/${d}`}`; };
+  for (let x = Math.ceil(x0 / xs - 1e-9) * xs, k = Math.ceil(x0 / xs - 1e-9); x <= x1 + 1e-9; x += xs, k++) {
     g += `<line x1="${sx(x)}" y1="${sy(y0)}" x2="${sx(x)}" y2="${sy(y1)}" stroke="#dde3ec" stroke-width="0.8"/>`;
-    if (Math.abs(x) > 1e-9) g += `<text x="${sx(x)}" y="${Math.min(W - 6, Math.max(12, sy(0) + 13))}" font-size="10" text-anchor="middle" fill="#1f2a44">${minus(x)}</text>`;
+    if (Math.abs(x) > 1e-9) g += `<text x="${sx(x)}" y="${Math.min(W - 6, Math.max(12, sy(0) + 13))}" font-size="10" text-anchor="middle" fill="#1f2a44">${spec.xpi ? piLab(k) : minus(x)}</text>`;
   }
   for (let y = Math.ceil(y0 / ystep) * ystep; y <= y1 + 1e-9; y += ystep) {
     g += `<line x1="${sx(x0)}" y1="${sy(y)}" x2="${sx(x1)}" y2="${sy(y)}" stroke="#dde3ec" stroke-width="0.8"/>`;

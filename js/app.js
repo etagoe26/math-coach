@@ -8,9 +8,11 @@ import { G10 } from "./g10.js";
 import { GEN10 } from "./gen10.js";
 import { G11 } from "./g11.js";
 import { GEN11 } from "./gen11.js";
+import { MHF4U } from "./mhf4u.js";
+import { GENMHF4U } from "./genmhf4u.js";
 import { PATHS, progress, isOpen, refreshUnlocks, unitOpen, devUnlock, pathOf, pathById, REQUIRED_LEVEL } from "./paths.js";
 import { TIER_LABEL, startTier, afterSession, afterConfidence, afterReview, isDue, unitWeight, weightedPick } from "./adapt.js";
-import { fmt, esc, STRAND_COLOR, shuffle } from "./format.js";
+import { fmt, esc, STRAND_COLOR, shuffle, minus } from "./format.js";
 import { plain } from "./checker.js";
 import { COUNTS, buildTest, spreadTopics, groupLog, dayList, quickRange, MODE_LABEL } from "./quiz.js";
 import { runPractice } from "./practice.js";
@@ -26,7 +28,7 @@ import {
 // Every unit the app has; openAll() is the ones she can use now (high-school courses stay locked
 // until the course before is done: see paths.js).
 // High-school courses: lessons and question makers per path id (paths.js holds the locks).
-const COURSES = { g9: { units: G9, makers: GEN9 }, g10: { units: G10, makers: GEN10 }, g11: { units: G11, makers: GEN11 } };
+const COURSES = { g9: { units: G9, makers: GEN9 }, g10: { units: G10, makers: GEN10 }, g11: { units: G11, makers: GEN11 }, mhf4u: { units: MHF4U, makers: GENMHF4U } };
 const HS = PATHS.filter((p) => COURSES[p.id]); // in order: g9, g10, ...
 const EVERY = [...FOUNDATIONS, ...G8, ...HS.flatMap((p) => COURSES[p.id].units)];
 const byId = Object.fromEntries(EVERY.map((u) => [u.id, u]));
@@ -46,13 +48,13 @@ const lookup = (id) => byId[id];
 const main = document.getElementById("main");
 let current = null;
 
-const unitLabel = (u) => (u.grade === "F" ? `F${u.num}` : u.grade >= 9 ? `G${u.grade}-${u.num}` : `${u.num}`);
+const unitLabel = (u) => (u.grade === "F" ? `F${u.num}` : u.code ? `${u.code}-${u.num}` : u.grade >= 9 ? `G${u.grade}-${u.num}` : `${u.num}`);
 // How long since the last backup file was saved: null = never. Progress lives only on this tablet.
 const lastBackup = () => home.lastBackup || state.settings.lastBackup;
 const daysSinceBackup = () => (lastBackup()
   ? Math.round((new Date(today()) - new Date(lastBackup())) / 864e5) : null);
 const backupDue = () => { const d = daysSinceBackup(); return state.days.length >= 3 && (d === null || d >= 30); };
-const unitPath = (u) => (u.grade === "F" ? `Foundations ${u.num}` : `Grade ${u.grade} · Unit ${u.num}`);
+const unitPath = (u) => (u.grade === "F" ? `Foundations ${u.num}` : u.code ? `Grade ${u.grade} ${u.code} · Unit ${u.num}` : `Grade ${u.grade} · Unit ${u.num}`);
 
 // ------------------------------------------------------------------ item builders
 // Units whose answers use π ≈ 3.14: the real π, or rounding to 1 decimal, is also accepted.
@@ -790,7 +792,7 @@ async function runSearch() {
           ${e.head ? `<div class="muted small">${fmt(e.head)}</div>` : ""}<div>${fmt(e.q)}</div>
           <div>${e.correct ? "✅" : "❌"} Answer given: <b>${e.given ? esc(e.given) : e.why === "Skipped" ? "(skipped)" : "(blank)"}</b>
             ${e.tries?.length > 1 ? `<span class="muted"> (first try: ${esc(e.tries[0] || "blank")})</span>` : ""}
-            ${e.correct ? "" : ` · Correct answer: <b>${fmt(e.a)}</b>`}
+            ${e.correct ? "" : ` · Correct answer: <b>${fmt(minus(e.a))}</b>`}
             ${e.tier ? ` <span class="tier t${e.tier}">${TIER_LABEL[e.tier]}</span>` : ""}${e.override ? ` <span class="muted small">(marked right by ${esc(name[s.kid])}: typed differently)</span>` : ""}</div>
           ${!e.correct && e.why && e.why !== "Skipped" ? `<div class="muted small">\u{1F50E} ${e.why}</div>` : ""}
           ${s.kind !== "unit" && s.kind !== "workbook" && e.unitId && lookup(e.unitId) ? `<div class="muted small">${esc(unitPath(lookup(e.unitId)))}: ${esc(lookup(e.unitId).title)}</div>` : ""}

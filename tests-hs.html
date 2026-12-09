@@ -168,6 +168,27 @@ await section("answers", async () => {
   log(M("3(2x+3)", cf).ok && M("6x+9", cf).form === "wrong-form" && M("1(6x+9)", cf).form === "wrong-form" && M("2x(2x−5)", cf2).ok
     && M("x(4x−10)", cf2).form === "wrong-form" && M("2(2x^2−5x)", cf2).form === "wrong-form", "answers: common factor must be taken out fully");
   log(M("x = 3", { kind: "set", a: "x = 4", traps: [{ v: 3, msg: "sign" }] }).msg === "sign", "answers: numeric trap on a solution set");
+  // v20: MHF4U answer writing.
+  const ev20 = (s, env = {}, o) => { const r = E.parse(s); return r.ok ? E.evaluate(r.node, env, o) : NaN; };
+  log(Math.abs(ev20("log_2 8") - 3) < 1e-9 && Math.abs(ev20("log_2(8)") - 3) < 1e-9 && Math.abs(ev20("log₂8") - 3) < 1e-9
+    && Math.abs(ev20("log 100") - 2) < 1e-9 && Math.abs(ev20("ln e^3") - 3) < 1e-9 && Math.abs(ev20("log2(8)") - Math.log10(2) * 8) < 1e-9
+    && M("log(x^3)", { a: "3log x", kind: "expr", vars: ["x"] }).ok && E.toHtml("log_2 x").includes("<sub>2</sub>"), "expr: logs with a base");
+  log(Math.abs(ev20("sec(π/3)", {}, { angle: "rad" }) - 2) < 1e-9 && Math.abs(ev20("csc²x", { x: 30 }) - 4) < 1e-9
+    && Math.abs(ev20("cot 45") - 1) < 1e-9 && M("1", { a: "1", kind: "expr", vars: ["x"], angle: "rad", form: "one-ratio" }).ok
+    && M("sec x cos x", { a: "1", kind: "expr", vars: ["x"], angle: "rad", form: "one-ratio" }).form === "wrong-form", "expr: sec csc cot");
+  const FG = { a: "y = 2x^2 + 1", kind: "eq", vars: ["x", "y"] };
+  log(["(f∘g)(x) = 2x^2 + 1", "f(g(x)) = 2x^2+1", "(f + g)(x) = 2x^2 + 1", "(fg)(x) = 1 + 2x^2", "2x^2 + 1"].every((g) => M(g, FG).ok)
+    && M("f(g(x)) = 2x^2 + 1", { a: "2x^2 + 1", kind: "expr", vars: ["x"] }).ok && !M("x = 2y^2 + 1", FG).ok, "answers: combined-function left sides");
+  log(["f(x) + g(x) = 2x^2 + 1", "f(x) − g(x) = 2x^2 + 1", "f(x)g(x) = 2x^2 + 1", "f(x) × g(x) = 2x^2 + 1", "f(x)/g(x) = 2x^2 + 1"].every((g) => M(g, FG).ok),
+    "answers: f(x) + g(x) written out on the left");
+  const OL = { a: "log((xy)/z)", kind: "expr", vars: ["x", "y", "z"], form: "one-log" };
+  log(M("log(xy/z)", OL).ok && M("log x + log y − log z", OL).form === "wrong-form", "answers: single logarithm form");
+  log(M("y = 2(x+2)(x−1)(x−3)", { a: "y = 2(x + 2)(x − 1)(x − 3)", kind: "eq", vars: ["x", "y"], form: "factored" }).ok
+    && M("y = 2x^3 − 4x^2 − 10x + 12", { a: "y = 2(x + 2)(x − 1)(x − 3)", kind: "eq", vars: ["x", "y"], form: "factored" }).form === "wrong-form", "answers: factored form on an equation");
+  const D2 = { a: "(−∞, 1) ∪ (1, 3) ∪ (3, ∞)", kind: "interval" };
+  log(["x ≠ 1, x ≠ 3", "x ≠ 3 and x ≠ 1", "{x ∈ R | x ≠ 1, 3}"].every((g) => M(g, D2).ok) && !M("x ≠ 1", D2).ok, "answers: domain with two values left out");
+  log(M("(x − 2)(x^2 + 2x + 4)", { a: "(x − 2)(x^2 + 2x + 4)", kind: "expr", vars: ["x"], form: "factored" }).ok
+    && M("x < −2 or 1 < x < 3", { a: "(−∞, −2) ∪ (1, 3)", kind: "interval" }).ok, "answers: cubic factors and inequality unions (guard)");
 });
 
 // ------------------------------------------------------------------ graph
@@ -178,6 +199,11 @@ await section("graph", async () => {
   const h = F.graph({ x: [-5, 5], y: [-5, 5], curves: [{ f: "1/x" }] });
   const d = (h.match(/<path[^>]* d="([^"]*)"/) || [])[1] || "";
   log((d.match(/M/g) || []).length >= 2, "graph: breaks at asymptote");
+  const gp = F.graph({ x: [-2 * Math.PI, 2 * Math.PI], y: [-3, 3], xpi: 2, angle: "rad", curves: [{ f: "sin x" }] });
+  log(gp.includes(">π/2<") && gp.includes(">3π/2<") && gp.includes(">−π<"), "figures: x ticks in π");
+  { const { minus } = await import("./js/format.js");
+    log(minus("-3") === "−3" && minus("x = -2, x = 5") === "x = −2, x = 5" && minus("(-4, 0)") === "(−4, 0)" && minus("2x^-1") === "2x^-1" && minus(-7) === "−7" && minus("10") === "10",
+      "format: answers shown with a real minus sign"); }
   const s = { x: [-5, 5], y: [-5, 5], curves: [{ f: "x" }] };
   const c = F.graphChoices([s, s, s, s]);
   log(["A", "B", "C", "D"].every((L) => c.includes(`data-choice="${L}"`)) && (c.match(/data-choice=/g) || []).length === 4, "graph: choices");
@@ -224,6 +250,13 @@ await section("paths", async () => {
     "paths: g11 locked behind g10");
   log(P.refreshUnlocks({}, lvl({ ...g8all, ...g9all, ...Object.fromEntries(g10ids.map((id) => [id, 3])) }), "2026-12-08").join() === "g9,g10,g11", "paths: g11 chained unlock");
   log(P.pathById("g11")?.code === "MCR3U" && P.pathById("g11").needs === "g10" && P.pathOf("g11u10") === "g11" && P.pathById("g11").units.length === 10 && P.needIds("g11").length === 11, "paths: g11 entry");
+  const g11ids = Array.from({ length: 10 }, (_, i) => `g11u${i + 1}`), g10all = Object.fromEntries(g10ids.map((id) => [id, 3]));
+  const ul3 = { g9: "2026-12-01", g10: "2026-12-05", g11: "2026-12-08" };
+  log(P.refreshUnlocks(ul3, lvl({ ...g8all, ...g9all, ...g10all, ...Object.fromEntries(g11ids.slice(0, 9).map((id) => [id, 3])) }), "2026-12-09").length === 0 && !ul3.mhf4u
+    && P.unitOpen("mhf4u2", ul3, false) === false && P.unitOpen("g11u2", ul3, false) === true, "paths: mhf4u locked behind g11");
+  log(P.refreshUnlocks({}, lvl({ ...g8all, ...g9all, ...g10all, ...Object.fromEntries(g11ids.map((id) => [id, 3])) }), "2026-12-09").join() === "g9,g10,g11,mhf4u", "paths: mhf4u chained unlock");
+  log(P.pathById("mhf4u")?.code === "MHF4U" && P.pathById("mhf4u").needs === "g11" && P.pathById("mhf4u").grade === 12 && P.pathById("mhf4u").units.length === 9
+    && P.pathOf("mhf4u9") === "mhf4u" && P.needIds("mhf4u").length === 10, "paths: mhf4u entry");
   log(P.unitOpen("g9u3", {}, false) === false && P.unitOpen("g8u3", {}, false) === true && P.unitOpen("F2", {}, false) === true
     && P.unitOpen("g9u3", { g9: "2026-12-07" }, false) === true && P.unitOpen("g9u3", {}, true) === true && P.pathOf("g9u3") === "g9" && P.pathOf("g8u1") === null,
     "paths: locked units filtered");
@@ -241,7 +274,7 @@ async function makerChecks(tag, MK, expectIds) {
   const ids = Object.keys(MK);
   log(ids.join() === expectIds.join(), `${tag}: a maker for every unit`);
   const qs = (x) => JSON.stringify(x.q);
-  const ownBad = [], trapBad = [], small = [], graphnBad = [], crash = [];
+  const ownBad = [], trapBad = [], small = [], graphnBad = [], crash = [], dupChoice = [];
   for (const id of ids) {
     const seen = new Set();
     for (let k = 0; k < 300; k++) {
@@ -260,6 +293,7 @@ async function makerChecks(tag, MK, expectIds) {
       for (const g of gs) if (!graph(g).startsWith("<svg")) graphnBad.push(id);
       if (it.fig && !figureHtml(it.fig).startsWith("<svg")) graphnBad.push(`${id} figure`);
       if (it.choices && !"ABCD".slice(0, it.choices.length).includes(it.a)) ownBad.push(`${id}: choice answer ${it.a}`);
+      if (it.choices && new Set(it.choices.map((c) => JSON.stringify(c))).size !== it.choices.length) dupChoice.push(`${id}: ${plain(typeof it.q === "string" ? it.q : it.q.prompt).slice(0, 60)}`);
     }
     if (seen.size < Q.MIN_BANK) small.push(`${id} (${seen.size})`);
   }
@@ -267,6 +301,7 @@ async function makerChecks(tag, MK, expectIds) {
   log(small.length === 0, `${tag}: bank size at least ${Q.MIN_BANK}${small.length ? `: ${small.join(", ")}` : ""}`);
   log(ownBad.length === 0, `${tag}: model answers pass their own check${ownBad.length ? ` (${ownBad.length}): ${[...new Set(ownBad)].slice(0, 5).join(" | ")}` : ""}`);
   log(trapBad.length === 0, `${tag}: no trap equals the answer${trapBad.length ? ` (${trapBad.length}): ${[...new Set(trapBad)].slice(0, 5).join(" | ")}` : ""}`);
+  log(dupChoice.length === 0, `${tag}: choices are all different${dupChoice.length ? `: ${[...new Set(dupChoice)].slice(0, 3).join(" | ")}` : ""}`);
   log(graphnBad.length === 0, `${tag}: graph items render${graphnBad.length ? `: ${[...new Set(graphnBad)].join(", ")}` : ""}`);
   const same = ids.filter((id) => {
     const a = new Set(), b = new Set();
@@ -279,7 +314,9 @@ async function makerChecks(tag, MK, expectIds) {
   // Every mistake message shows when she types that mistake (the app's own path: markAnswer or diagnose),
   // and hint wording reads cleanly: no "+ −4", "−1(…)", "1(…)" or "−8²" (which reads as −64).
   const { diagnose } = await import("./js/checker.js");
-  const deadTrap = [], ugly = [];
+  const deadTrap = [], ugly = [], estWord = [], digits = [], dupKeys = [], hyph = [];
+  // The key row the app builds: no key twice.
+  const { keysFor, minus } = await import("./js/format.js");
   const UGLY = /[+−·] −\d|(^|[\s=(])−?1\(|(^|[\s=(])−\d+²/;
   for (const id of ids) for (let k = 0; k < 300; k++) {
     const it = MK[id](1 + (k % 3)), q = typeof it.q === "string" ? it.q : "";
@@ -288,7 +325,18 @@ async function makerChecks(tag, MK, expectIds) {
       if (!it.traps.some((u) => u.msg === msg)) deadTrap.push(`${id} ${it.head}: ${t.v}`);
     }
     for (const st of it.steps || []) { const txt = String(st).replace(/<[^>]+>/g, ""); if (UGLY.test(txt)) ugly.push(`${id}: ${txt}`); }
+    for (const txt of [...(it.steps || []).map(String), q].map((t) => t.replace(/<[^>]+>/g, ""))) if (/(^|[\s=:])\(x\)(?=[\s/])/.test(txt)) ugly.push(`${id}: ${txt.slice(0, 70)}`);
+    // v20: estimate words only with a rounding phrase (checker.js reads them as "near enough"), and hints keep every digit.
+    if (/decimal|round|estimate|≈/i.test(plain(q)) && !/round to|nearest|to \d+ decimal place/i.test(plain(q))) estWord.push(`${id}: ${plain(q).slice(0, 70)}`);
+    if (typeof it.a === "string" && /(^|[^\w^])-\d/.test(minus(it.a))) hyph.push(`${id} ${it.head}: ${it.a}`);
+    const shown = keysFor(it);
+    if (new Set(shown).size !== shown.length) dupKeys.push(`${id} ${it.head}`);
+    for (const st of it.steps || []) { const txt = String(st).replace(/<[^>]+>/g, ""); if (/\d\.\d{5,}(?![\d.…])/.test(txt) || /\^\(?\d+\.\d/.test(txt)) digits.push(`${id}: ${txt.slice(0, 80)}`); }
   }
+  log(estWord.length === 0, `${tag}: estimate wording only with a rounding phrase${estWord.length ? `: ${[...new Set(estWord)].slice(0, 3).join(" | ")}` : ""}`);
+  log(hyph.length === 0, `${tag}: answers show a real minus sign${hyph.length ? `: ${[...new Set(hyph)].slice(0, 3).join(" | ")}` : ""}`);
+  log(dupKeys.length === 0, `${tag}: key row has no repeated keys${dupKeys.length ? `: ${[...new Set(dupKeys)].slice(0, 3).join(" | ")}` : ""}`);
+  log(digits.length === 0, `${tag}: hints keep every digit${digits.length ? `: ${[...new Set(digits)].slice(0, 3).join(" | ")}` : ""}`);
   log(deadTrap.length === 0, `${tag}: every trap shows its message${deadTrap.length ? ` (${deadTrap.length}): ${[...new Set(deadTrap)].slice(0, 4).join(" | ")}` : ""}`);
   log(ugly.length === 0, `${tag}: hint wording is tidy${ugly.length ? `: ${[...new Set(ugly)].slice(0, 4).join(" | ")}` : ""}`);
 }
@@ -468,6 +516,142 @@ await section("g11", async () => {
     if (E.equivalent(it.a.replace(/^y\s*=\s*/, ""), it.fig.graph.curves[0].f, { vars: ["x"], angle: "deg" }) !== true) gBad.push(`${it.a} vs ${it.fig.graph.curves[0].f}`);
   }
   log(gBad.length === 0, `g11: sinusoidal equation matches its graph${gBad.length ? `: ${gBad.slice(0, 3).join(" | ")}` : ""}`);
+});
+
+// ------------------------------------------------------------------ Grade 12 Advanced Functions (MHF4U)
+await section("mhf4u", async () => {
+  const { MHF4U } = await import("./js/mhf4u.js");
+  const { STRAND_COLOR } = await import("./js/format.js");
+  const ids = Array.from({ length: 9 }, (_, i) => `mhf4u${i + 1}`);
+  const bad = MHF4U.filter((u) => !(u.grade === 12 && u.code === "MHF4U" && STRAND_COLOR[u.strand] && u.key.length >= 2 && u.key.length <= 4 && u.example.length === 3
+    && u.example.every((x) => typeof x === "string" && x) && u.explain && u.explain.q && u.explain.a && u.tips.length === 3)).map((u) => u.id);
+  log(MHF4U.map((u) => u.id).join() === ids.join() && bad.length === 0, `mhf4u: 9 lessons with every part${bad.length ? ` (bad: ${bad.join(", ")})` : ""}`);
+  const { GENMHF4U } = await import("./js/genmhf4u.js");
+  const A = await import("./js/answers.js");
+  const M = (g, item, extra) => A.markAnswer(g, item, extra);
+  await makerChecks("mhf4u", GENMHF4U, ids);
+  const E = await import("./js/expr.js");
+  const { diagnose } = await import("./js/checker.js");
+  const ev = (src, x, angle = "rad") => E.evaluate(E.parse(src).node, { x }, { angle });
+  // Unit 4: radian answers in any exact form; the degree number gets its message. Unit 5: every solution solves it.
+  const radBad = [];
+  for (let k = 0; k < 300; k++) {
+    const it = GENMHF4U.mhf4u4(1 + (k % 3));
+    if (it.head !== "Degrees to radians") continue;
+    const { n, d } = it.rad;
+    for (const g of [`${n}/${d}π`, `(${n}/${d})π`, `${n}π / ${d}`]) if (!M(g, it).ok) radBad.push(`refused ${g} for ${it.a}`);
+    const t = (it.traps || []).find((x) => String(x.v) === String(it.deg));
+    if (!t || M(String(it.deg), it).msg !== t.msg) radBad.push(`degree trap silent: ${it.deg}`);
+  }
+  for (let k = 0; k < 300; k++) {
+    const it = GENMHF4U.mhf4u5(1 + (k % 3));
+    if (it.kind !== "set" || !it.eqf) continue;
+    for (const v of String(it.a).split(",")) { const x = ev(v.trim(), 0); if (!(Math.abs(ev(it.eqf, x)) < 1e-9)) radBad.push(`${it.q} → ${v}`); }
+  }
+  log(radBad.length === 0, `mhf4u: radian answers${radBad.length ? `: ${[...new Set(radBad)].slice(0, 3).join(" | ")}` : ""}`);
+  // Unit 4: a degree-mode calculator value gets the radian-mode message.
+  const calcBad = []; let calcSeen = 0;
+  for (let k = 0; k < 400; k++) {
+    const it = GENMHF4U.mhf4u4(2 + (k % 2));
+    if (it.head !== "Trig values on a calculator") continue;
+    if (Math.abs(it.calc.degVal - it.calc.val) < 0.02) continue;
+    calcSeen++;
+    const r = M(it.calc.degVal.toFixed(2), it);
+    if (r.ok || !/radian mode/.test(r.msg || "")) calcBad.push(`${it.q} typed ${it.calc.degVal.toFixed(2)} → ${JSON.stringify(r)}`);
+    if (!M(it.calc.val.toFixed(2), it).ok || M((it.calc.val + 0.03).toFixed(2), it).ok) calcBad.push(`rounding: ${it.q}`);
+  }
+  log(calcBad.length === 0 && calcSeen > 20, `mhf4u: calculator mode traps${calcBad.length ? `: ${calcBad.slice(0, 2).join(" | ")}` : ` (${calcSeen})`}`);
+  // Unit 2: divisor × quotient + remainder = P(x).
+  const divBad = []; let divSeen = 0;
+  for (let k = 0; k < 300; k++) {
+    const it = GENMHF4U.mhf4u2(1 + (k % 3));
+    if (it.head !== "Dividing polynomials") continue;
+    divSeen++;
+    for (const x of [-2.5, -1, 0.5, 2, 3.7]) if (Math.abs(ev(it.dv, x) * ev(it.a, x) + it.rem - ev(it.P, x)) > 1e-6) { divBad.push(`${it.q} → ${it.a}`); break; }
+  }
+  log(divBad.length === 0 && divSeen > 20, `mhf4u: division checked by multiplying back${divBad.length ? `: ${divBad.slice(0, 2).join(" | ")}` : ""}`);
+  // Unit 3: asymptotes zero the denominator but not the numerator; holes zero both.
+  const asBad = []; let asSeen = 0;
+  for (let k = 0; k < 300; k++) {
+    const it = GENMHF4U.mhf4u3(1 + (k % 3));
+    if (it.head !== "Vertical asymptotes" && it.head !== "Hole") continue;
+    asSeen++;
+    const xs = it.head === "Hole" ? [ev(String(it.a).replace(/^\(\s*/, "").split(",")[0], 0)] : String(it.a).split(",").map((v) => ev(v.replace(/^\s*x\s*=\s*/, ""), 0));
+    for (const x of xs) {
+      const n = ev(it.N, x), d = ev(it.D, x);
+      if (Math.abs(d) > 1e-9 || (it.head === "Hole") !== (Math.abs(n) < 1e-9)) asBad.push(`${it.q} → ${it.a}`);
+    }
+  }
+  log(asBad.length === 0 && asSeen > 20, `mhf4u: asymptotes match the function${asBad.length ? `: ${asBad.slice(0, 2).join(" | ")}` : ""}`);
+  // Unit 7: the extraneous root speaks. Unit 3: closing the end at an asymptote speaks.
+  const exBad = []; let exSeen = 0;
+  for (let k = 0; k < 300; k++) {
+    const it = GENMHF4U.mhf4u7(1 + (k % 3));
+    if (it.extr === undefined) continue;
+    exSeen++;
+    const r = M(`${it.a}, x = ${String(it.extr).replace("-", "−")}`, it);
+    if (r.ok || !/original equation/.test(r.msg || "")) exBad.push(`${it.q} → ${JSON.stringify(r)}`);
+  }
+  for (let k = 0; k < 300; k++) {
+    const it = GENMHF4U.mhf4u3(1 + (k % 3));
+    const t = (it.traps || []).find((x) => /undefined at/.test(x.msg));
+    if (t && M(String(t.v), it).msg !== t.msg) exBad.push(`asymptote end silent: ${it.q}`);
+  }
+  log(exBad.length === 0 && exSeen > 20, `mhf4u: extraneous and asymptote traps speak${exBad.length ? `: ${exBad.slice(0, 2).join(" | ")}` : ""}`);
+  // Unit 6: integer and fraction logs are right.
+  const lgBad = []; let lgSeen = 0;
+  for (let k = 0; k < 300; k++) {
+    const it = GENMHF4U.mhf4u6(1 + (k % 3));
+    if (!it.logv) continue;
+    lgSeen++;
+    if (Math.abs(ev(it.a, 0) - Math.log(it.logv.x) / Math.log(it.logv.b)) > 1e-9) lgBad.push(`${it.q} → ${it.a}`);
+  }
+  log(lgBad.length === 0 && lgSeen > 20, `mhf4u: logs exact${lgBad.length ? `: ${lgBad.slice(0, 3).join(" | ")}` : ""}`);
+  // Unit 9: f(g(x)) computed from the question's f and g.
+  const cpBad = []; let cpSeen = 0;
+  for (let k = 0; k < 300; k++) {
+    const it = GENMHF4U.mhf4u9(1 + (k % 3));
+    if (!it.fg) continue;
+    cpSeen++;
+    const [outer, innerF] = it.fg.order === "fg" ? [it.fg.f, it.fg.g] : [it.fg.g, it.fg.f];
+    const rhs = String(it.a).replace(/^y\s*=\s*/, "");
+    for (const x of [-2, -0.5, 1, 2.5, 4]) if (Math.abs(ev(outer, ev(innerF, x)) - ev(rhs, x)) > 1e-6) { cpBad.push(`${it.q} → ${it.a}`); break; }
+  }
+  log(cpBad.length === 0 && cpSeen > 20, `mhf4u: composition checked${cpBad.length ? `: ${cpBad.slice(0, 2).join(" | ")}` : ""}`);
+  // Graphs match their question: a figure's curve is the model answer; a right choice's curve is the function asked about.
+  const gmBad = []; let gmSeen = 0;
+  for (const id of ["mhf4u1", "mhf4u3", "mhf4u4", "mhf4u6"]) for (let k = 0; k < 300; k++) {
+    const it = GENMHF4U[id](1 + (k % 3));
+    let curve, want;
+    if (it.fig && it.fig.graph && it.kind === "eq") { curve = it.fig.graph; want = String(it.a).replace(/^y\s*=\s*/, ""); }
+    else if (it.choices && it.choices[0] && it.choices[0].graph) { curve = it.choices["ABCD".indexOf(it.a)].graph; want = (/y = (.+?)\?/.exec(it.q) || [])[1]; }
+    else continue;
+    gmSeen++;
+    const ang = curve.angle || "deg";
+    const [x0, x1] = curve.x;
+    for (let j = 1; j <= 8; j++) {
+      const x = x0 + ((x1 - x0) * j) / 9.3, a1 = ev(curve.curves[0].f, x, ang), a2 = want ? ev(want, x, ang) : NaN;
+      if (!(Number.isFinite(a1) && Math.abs(a1 - a2) < 1e-6) && !(!Number.isFinite(a1) && !Number.isFinite(a2))) { gmBad.push(`${id}: ${it.q} (${want})`); break; }
+    }
+  }
+  log(gmBad.length === 0 && gmSeen > 40, `mhf4u: graphs match their question${gmBad.length ? `: ${[...new Set(gmBad)].slice(0, 3).join(" | ")}` : ` (${gmSeen})`}`);
+  // v20 review fixes.
+  const { plain } = await import("./js/checker.js");
+  const rv = { exp: [], dupCh: [], touch: [], dbl: [], vert: [] };
+  for (let k = 0; k < 3000; k++) {
+    const t = 1 + (k % 3), i6 = GENMHF4U.mhf4u6(t), i1 = GENMHF4U.mhf4u1(t), i5 = GENMHF4U.mhf4u5(t), i8 = GENMHF4U.mhf4u8(t);
+    if (i6.head === "Log laws: expanding") { const back = plain(i6.q.split(": ").slice(1).join(": ")).replace(/[²³⁴⁵]/g, (c) => ({ "²": "^2", "³": "^3", "⁴": "^4", "⁵": "^5" })[c]);
+      const r = M(back, i6); if (r.ok || !r.msg) rv.exp.push(back); }
+    if (i1.head === "Graphing polynomials") { const m = i1.choices[0].graph.curves[0].f.match(/\^2\*\(x-\((-?\d+)\)\)/), d = i1.choices[0].graph.curves[0].f.match(/\(x-\((-?\d+)\)\)\^2/);
+      if (m && d && Math.abs(+m[1] - +d[1]) < 2) rv.touch.push(i1.q); }
+    if (i5.head === "Double angles" && /^cos x/.test(i5.q)) for (const tr of i5.traps) if (/not 2 sin x/.test(tr.msg)) rv.dbl.push(i5.q);
+    if (i8.fig && i8.fig.graph) { const g = i8.fig.graph, f = new Function("x", "return " + g.curves[0].f), m = g.curves[0].f.match(/-?\d+/g).map(Number);
+      const hx = (m[1] + m[2]) / 2; if (Math.abs(f(hx)) > g.y[1] - 1) rv.vert.push(g.curves[0].f); }
+  }
+  log(rv.exp.length === 0, `mhf4u: expanding logs needs the log laws${rv.exp.length ? `: ${rv.exp.slice(0, 2).join(" | ")}` : ""}`);
+  log(rv.touch.length === 0, `mhf4u: touch and cross graphs are far enough apart to see${rv.touch.length ? `: ${rv.touch.slice(0, 2).join(" | ")}` : ""}`);
+  log(rv.dbl.length === 0, `mhf4u: double-angle traps name the slip${rv.dbl.length ? `: ${rv.dbl.slice(0, 2).join(" | ")}` : ""}`);
+  log(rv.vert.length === 0, `mhf4u: rate graphs show the turning point${rv.vert.length ? `: ${rv.vert.slice(0, 2).join(" | ")}` : ""}`);
 });
 
 document.getElementById("sum").textContent = `${pass} passed, ${fail} failed`;

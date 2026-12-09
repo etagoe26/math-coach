@@ -3,7 +3,7 @@
 // choices?, strict?, head?, steps, traps}. Items with a `kind` are marked by answers.js; the rest by
 // the Grade 8 checker. Every answer is computed from the same random numbers shown in the question.
 
-import { R, pick, shuffle, nz, MINUS, gcd, clampTier, T, int, par, fix, dec, lin, sterm, frac, line, LETTERS, choose, wrapMakers } from "./gen-util.js";
+import { R, pick, shuffle, nz, MINUS, gcd, clampTier, T, int, par, fix, dec, lin, sterm, frac, line, LETTERS, choose, wrapMakers, br } from "./gen-util.js";
 
 const G = {
   // ------------------------------------------------------------ 1. The real number system
@@ -216,7 +216,7 @@ const G = {
       const x = nz(-10, 15), q = R(2, 5), s = R(2, 6);
       if (q === s) return G.g9u5(tier);
       const v = nz(-4, 4), p = x - q * v, r = s * v - x;
-      return { q: `Solve (${lin(1, -p)})/${q} = (${lin(1, r)})/${s}.`, a: `x = ${int(x)}`, kind: "set", head: "Equations with fractions",
+      return { q: `Solve ${br(lin(1, -p))}/${q} = ${br(lin(1, r))}/${s}.`, a: `x = ${int(x)}`, kind: "set", head: "Equations with fractions",
         steps: [`Multiply both sides by ${q * s}: ${s}(${lin(1, -p)}) = ${q}(${lin(1, r)}).`, `${lin(s, -s * p)} = ${lin(q, q * r)}`, `${s - q}x = ${int(q * r + s * p)}, so x = <b>${int(x)}</b>.`], traps: [] };
     }
     const F = pick([

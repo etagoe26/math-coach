@@ -3,7 +3,7 @@
 // random seed so the page is identical every time. Used by review.html (in the browser) and by
 // tools/make_review.py (to write a stand-alone HTML file).
 
-import { fmt, esc } from "../js/format.js";
+import { fmt, esc, minus } from "../js/format.js";
 import { graph, graphChoices, figureHtml } from "../js/figures.js";
 
 const TIER = { 1: "Warm-up", 2: "Core", 3: "Challenge" };
@@ -15,7 +15,7 @@ function mulberry32(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const answerText = (it) => (it.kind === "restricted" && it.restrict?.length ? `${it.a}, ${it.restrict.join(", ")}` : it.a);
+const answerText = (it) => minus(it.kind === "restricted" && it.restrict?.length ? `${it.a}, ${it.restrict.join(", ")}` : it.a);
 
 export const PAGE_CSS = `
 body { font: 15px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; color: #1f2a44; margin: 0 auto; padding: 24px; max-width: 900px; }
@@ -47,7 +47,7 @@ function question(it, tier) {
     ${q}${fig}${ch}
     <div>Answer: <span class="ans">${fmt(answerText(it))}</span>${form}</div>
     ${it.steps?.length ? `<div class="muted">Hints: ${it.steps.map((s, i) => `${i + 1}. ${fmt(s)}`).join(" &nbsp; ")}</div>` : ""}
-    ${it.traps?.length ? `<div class="muted">If she answers ${it.traps.map((t) => `<b>${esc(String(t.v))}</b>: “${fmt(t.msg)}”`).join("; ")}</div>` : ""}
+    ${it.traps?.length ? `<div class="muted">If she answers ${it.traps.map((t) => `<b>${esc(minus(t.v))}</b>: “${fmt(t.msg)}”`).join("; ")}</div>` : ""}
   </div>`;
 }
 

@@ -1,7 +1,7 @@
 // One question at a time with instant feedback, hints, a handwriting scratchpad and a results screen.
 // Items: {key?, unitId, q, a, strict?, self?, head?, fig?}
 import { check, isSelfCheck, plain, diagnose, formNudge } from "./checker.js";
-import { fmt, esc } from "./format.js";
+import { fmt, esc, keysFor, minus } from "./format.js";
 import { figureHtml, graphChoices } from "./figures.js";
 import { markAnswer } from "./answers.js";
 import { toHtml } from "./expr.js";
@@ -11,15 +11,11 @@ import { byTopic, minutes } from "./quiz.js";
 import { ladder, tierMessage, levelCap, capNote, TIER_LABEL } from "./adapt.js";
 import { OWL, say, runMessage, doneMessage, recordAnswer, badgeToast, goalRing, todayCount, DAILY_GOAL } from "./coach.js";
 
-const SYMBOLS = ["−", "/", "×", "÷", "^", "√", "π", "(", ")", ",", "<", ">", "≤", "≥", "=", "°", "%", "$"];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 // High-school items (with a `kind`) get a maths key row and a live preview of what was typed.
-const HS_KEYS = ["x", "y", "²", "^", "√", "π", "(", ")", "/", "−"];
-const INTERVAL_KEYS = ["≤", "≥", "<", ">", "∞", "∪", "[", "]", ","];
-const keysFor = (it) => (it.kind ? [...HS_KEYS, ...(it.kind === "interval" ? INTERVAL_KEYS : []), ...(it.keys || [])] : SYMBOLS);
 const figHtml = (it) => figureHtml(it.fig);
 /** The model answer as shown to her: restricted answers include their restrictions. */
-export const answerText = (it) => (it.kind === "restricted" && it.restrict?.length ? `${it.a}, ${it.restrict.join(", ")}` : it.a);
+export const answerText = (it) => minus(it.kind === "restricted" && it.restrict?.length ? `${it.a}, ${it.restrict.join(", ")}` : it.a);
 
 /**
  * opts: { title, items, unitLookup(id) -> {key, example, title}, oneTry?, onFinish(result), exitHref,
