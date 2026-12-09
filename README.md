@@ -120,5 +120,6 @@ For local testing only, `?dev=unlock` on localhost opens every grade for that pa
 | `js/g11.js`, `js/gen11.js` | Grade 11 lessons and question makers |
 | `js/mhf4u.js`, `js/genmhf4u.js` | Grade 12 Advanced Functions (MHF4U) lessons and question makers |
 | `js/mdm4u.js`, `js/genmdm4u.js` | Grade 12 Data Management (MDM4U) lessons and question makers |
+| `js/report.js` | Parent-teacher conference report (Grown-ups area, behind the parent PIN): built on the tablet by fixed rules from the activity log, never AI |
 | `js/gen-util.js` | Shared helpers for the high-school question makers |
 | `sw.js`, `manifest.webmanifest` | Offline support and home-screen install |

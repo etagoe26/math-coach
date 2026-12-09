@@ -16,8 +16,9 @@ import { PATHS, progress, isOpen, refreshUnlocks, unitOpen, devUnlock, pathOf, p
 import { TIER_LABEL, startTier, afterSession, afterConfidence, afterReview, isDue, unitWeight, weightedPick } from "./adapt.js";
 import { fmt, esc, STRAND_COLOR, shuffle, minus } from "./format.js";
 import { plain } from "./checker.js";
-import { COUNTS, buildTest, spreadTopics, groupLog, dayList, quickRange, MODE_LABEL } from "./quiz.js";
+import { COUNTS, buildTest, spreadTopics, groupLog, dayList, quickRange, MODE_LABEL, addDays } from "./quiz.js";
 import { runPractice } from "./practice.js";
+import { conferenceReport, reportText } from "./report.js";
 import { openEditor, newPage, PAGE_TYPES, SUBJECTS } from "./notebook.js";
 import { hasPin, verifyPin, clearPin, pinPad, createPinFlow } from "./lock.js";
 import { installCard, autoOffer } from "./install.js";
@@ -842,6 +843,55 @@ function wireSearch() {
   runSearch();
 }
 
+// ------------------------------------------------------------------ Grown-ups: conference report
+// Built on the tablet from the activity log by fixed rules (js/report.js). Only reachable inside the Grown-ups area.
+const unitInfo = (id) => {
+  const u = lookup(id);
+  if (!u) return null;
+  const p = u.grade >= 9 ? pathById(pathOf(id)) : null;
+  const course = u.grade === "F" ? "Foundations" : p ? `${p.title} (${p.code})` : `Grade ${u.grade} Mathematics`;
+  return { label: unitLabel(u), title: u.title, course, explain: u.explain, key: u.key, tips: u.tips };
+};
+function reportCard() {
+  const to = today(), from = addDays(to, -27);
+  return `<div class="card grown" id="report">
+    <h3>\u{1F5D2}\u{FE0F} Parent-teacher conference report</h3>
+    <p class="muted small">A written review of one child's recorded work, built on this tablet from the saved answers: what they can do alone, where they need support, and what to work on next. Nothing leaves the tablet. It covers the dates you choose (the last four weeks to start with) and compares them with the same length of time just before.</p>
+    <div class="search-grid">
+      <label class="field">Child <select id="r-kid">${kids().map((k) => `<option value="${esc(k.id)}" ${k.id === home.active ? "selected" : ""}>${esc(k.name || "New child")}</option>`).join("")}</select></label>
+      <label class="field">From <input type="date" id="r-from" value="${from}" max="${to}"></label>
+      <label class="field">To <input type="date" id="r-to" value="${to}" max="${to}"></label>
+    </div>
+    <div class="row wrap"><button class="btn primary" id="r-go">\u{1F5D2}\u{FE0F} Build the report</button></div>
+    <div id="r-out" aria-live="polite"></div>
+  </div>`;
+}
+async function buildReport() {
+  const card = document.getElementById("report"), out = card.querySelector("#r-out");
+  const kid = card.querySelector("#r-kid").value;
+  let from = card.querySelector("#r-from").value, to = card.querySelector("#r-to").value;
+  if (!from || !to) { out.innerHTML = `<p class="muted">Pick both dates.</p>`; return; }
+  if (from > to) [from, to] = [to, from];
+  const len = Math.round((new Date(`${to}T12:00:00`) - new Date(`${from}T12:00:00`)) / 864e5) + 1;
+  const [entries, earlier] = await Promise.all([log.range(kid, from, to).catch(() => []), log.range(kid, addDays(from, -len), addDays(from, -1)).catch(() => [])]);
+  const k = kids().find((x) => x.id === kid), ks = kidState(kid);
+  const r = conferenceReport({ name: k?.name || ks?.name || "", from, to, entries, earlier, info: unitInfo, units: ks?.units || {}, logSince: home.logSince, helpSince: home.helpSince });
+  out.innerHTML = `<div class="report">
+    <div class="row wrap no-print"><button class="btn ghost small" id="r-print">\u{1F5A8}\u{FE0F} Print</button><button class="btn ghost small" id="r-copy">\u{1F4CB} Copy as text</button><span class="muted small" id="r-msg" role="status"></span></div>
+    <h2>${esc(r.title)}</h2><p class="muted">${esc(r.header)}</p>
+    ${r.sections.map((s) => `<section><h3>${s.h}</h3>${s.html}</section>`).join("")}
+    <p class="muted small">Built by Math Coach on ${esc(niceDay(today()))} from the answers saved on this tablet. It describes what was recorded; anything marked as a hypothesis still needs checking with ${esc(k?.name || "your child")}.</p></div>`;
+  out.querySelector("#r-print").onclick = () => {
+    document.body.classList.add("print-report");
+    window.addEventListener("afterprint", () => document.body.classList.remove("print-report"), { once: true });
+    window.print();
+  };
+  out.querySelector("#r-copy").onclick = async () => {
+    const msg = out.querySelector("#r-msg");
+    try { await navigator.clipboard.writeText(reportText(r)); msg.textContent = "Copied."; } catch { msg.textContent = "Couldn't copy here. Use Print instead."; }
+  };
+}
+
 function viewParentArea() {
   const rows = openAll().map((u) => {
     const r = state.units[u.id];
@@ -865,6 +915,7 @@ function viewParentArea() {
       <div class="table-wrap"><table class="prog"><tr><th>#</th><th>Unit</th><th>Best</th><th>Level</th><th>Child said</th><th>Now at</th><th>Review due</th><th>Sessions</th><th>Last</th></tr>${rows}</table></div>
       ${state.placement ? `<p>Starting-point check (${esc(state.placement.d)}): recommended start <b>${esc(unitPath(lookup(state.placement.start)))}</b>.</p>` : ""}
     </div>
+    ${reportCard()}
     <details class="card grown"><summary><b>\u{1F4A1} Teaching tips by Grade 8 unit</b></summary>${tips}</details>
     <div class="card">
       <h3>\u{1F465} Children on this tablet</h3>
@@ -906,6 +957,7 @@ function viewParentArea() {
         <button class="btn danger ghost" id="reset">Reset everything</button></div>
     </div>`, "Grown-ups - Math Coach");
   wireSearch();
+  document.getElementById("r-go").onclick = buildReport;
   document.getElementById("lockbtn").onclick = (e) => {
     parentUnlocked = false;
     // Several children: hand the tablet back through "Who's practising?" so nobody lands in the wrong profile.

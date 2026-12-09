@@ -58,11 +58,14 @@ export function runPractice(host, opts) {
   const bubble = (cls, html) => `<div class="coach-say ${cls}"><span class="owl">${OWL}</span><div>${html}</div></div>`;
 
   const close = () => scratch.forEach((s) => s.ink.destroy());
+  let help = { hints: 0, scratch: false };
+  const helpLog = (it) => ({ hints: help.hints, ...(help.scratch ? { scratch: true } : {}), ...(it.self ? { self: true } : {}) });
 
   function renderQuestion() {
     ensure(i);
     const it = items[i];
     const tries = { n: 0, list: [] };
+    help = { hints: 0, scratch: false }; // what she used on this question (for the conference report)
     let moved = null;
     const pct = Math.round((i / total) * 100);
     const fig = figHtml(it);
@@ -113,7 +116,7 @@ export function runPractice(host, opts) {
 
     const finish = (correct, given, why = "") => {
       results.push({ item: it, correct, given, n: i });
-      logIt(i, it, correct, given, [...tries.list, ...(it.self ? [given] : [])].filter((x) => x !== undefined), why);
+      logIt(i, it, correct, given, [...tries.list, ...(it.self ? [given] : [])].filter((x) => x !== undefined), why, helpLog(it));
       markDay();
       if (correct) fixMistake(it);
       else recordMistake(it, given);
@@ -167,7 +170,7 @@ export function runPractice(host, opts) {
       else if (act === "override") {
         const r = results[results.length - 1];
         r.correct = true; fixMistake(it);
-        logIt(r.n, it, true, r.given, tries.list, "", { override: true });
+        logIt(r.n, it, true, r.given, tries.list, "", { override: true, ...helpLog(it) });
         advance();
       } else if (act === "skip") { tries.list.push(""); finish(false, "", "Skipped"); advance(); }
       else if (act === "hint") showHint(it);
@@ -239,6 +242,7 @@ export function runPractice(host, opts) {
     const box = host.querySelector(".scratch-host");
     box.hidden = !box.hidden;
     if (box.hidden) return;
+    help.scratch = true;
     let s = scratch.get(it);
     if (!s) {
       const wrap = document.createElement("div");
@@ -267,6 +271,7 @@ export function runPractice(host, opts) {
       }
     }
     let shown = 1;
+    help.hints = Math.max(help.hints, 1);
     const dlg = document.createElement("div");
     dlg.className = "modal";
     const draw = () => {
@@ -279,7 +284,7 @@ export function runPractice(host, opts) {
     };
     draw();
     dlg.addEventListener("click", (e) => {
-      if (e.target.closest("[data-more]")) { shown++; draw(); return; }
+      if (e.target.closest("[data-more]")) { shown++; help.hints = Math.max(help.hints, shown); draw(); return; }
       if (e.target === dlg || e.target.closest("[data-close]")) dlg.remove();
     });
     document.body.append(dlg);

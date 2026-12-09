@@ -47,6 +47,8 @@ function loadHome() {
 export let home = loadHome();
 // The day the activity log started: before it, the Grown-ups search only has each unit session's date and score.
 if (!home.logSince) home.logSince = today();
+// The day hints and scratchpad use started being logged per question (for the conference report).
+if (!home.helpSince) home.helpSince = today();
 export function saveHome() {
   try { localStorage.setItem(HOME_KEY, JSON.stringify(home)); } catch (e) { console.warn("save failed", e); }
 }
