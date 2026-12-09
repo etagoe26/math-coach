@@ -17,6 +17,8 @@ export const FORM_MSG = {
   exact: "That's the right value, but give it exactly (as a fraction, root or π), not as a decimal.",
   radical: "That's equal, but simplify the root: take out any square factor (√12 = 2√3).",
   "positive-exp": "That's equal, but write it with positive exponents only.",
+  "one-log": "That's equal, but write it as a single logarithm.",
+  "expand-log": "That's equal, but expand it with the log laws: one log for each letter.",
   "one-ratio": "That's equal, but simplify it to a single trig ratio (or a number).",
 };
 const RESTRICT_MISSING = "Don't forget the restriction: which x-values make the original denominator zero?";
@@ -133,7 +135,9 @@ function radicalOk(n) {
   return radicalOk(n.a) && radicalOk(n.b);
 }
 /** How many sin, cos and tan calls an expression has. */
-const trigCount = (n) => (!n || typeof n !== "object" ? 0 : (n.t === "fn" && ["sin", "cos", "tan"].includes(n.f) ? 1 : 0) + trigCount(n.a) + trigCount(n.b));
+const trigCount = (n) => (!n || typeof n !== "object" ? 0 : (n.t === "fn" && ["sin", "cos", "tan", "sec", "csc", "cot"].includes(n.f) ? 1 : 0) + trigCount(n.a) + trigCount(n.b));
+/** How many log, ln and log_b calls an expression has. */
+const logCount = (n) => (!n || typeof n !== "object" ? 0 : (n.t === "fn" && ["log", "ln", "logb"].includes(n.f) ? 1 : 0) + logCount(n.a) + logCount(n.b));
 /** How many square roots, and how many variable letters, an expression has (6√2 + 6√2 has 2 roots; x^5/(x^3y^3) has 3 letters). */
 const sqrtCount = (n) => (!n || typeof n !== "object" ? 0 : (n.t === "fn" && n.f === "sqrt" ? 1 : 0) + sqrtCount(n.a) + sqrtCount(n.b));
 const varCount = (n) => (!n || typeof n !== "object" ? 0 : (n.t === "var" ? 1 : 0) + varCount(n.a) + varCount(n.b));
@@ -167,6 +171,8 @@ function formOk(form, given, model) {
       case "radical": return radicalOk(given.node) && sqrtCount(given.node) <= sqrtCount(model.node);
       case "positive-exp": return !negExp(given.node) && varCount(given.node) <= varCount(model.node);
       case "one-ratio": return trigCount(given.node) <= trigCount(model.node);
+      case "one-log": return logCount(given.node) <= logCount(model.node);
+      case "expand-log": return logCount(given.node) >= logCount(model.node);
     }
   } catch { /* fall through: accept */ }
   return true;
@@ -184,6 +190,9 @@ const unreadable = (r) => res(false, "ok", null, { unreadable: { err: r.err, at:
 
 // ------------------------------------------------------------------ kinds
 function markExpr(given, item, opts) {
+  // "f(g(x)) = 2x^2 + 1" for an expression: the left side only names it.
+  const eqAt = String(given).indexOf("=");
+  if (eqAt > 0 && (opts.vars || ["x"]).some((v) => comboLhs(given.slice(0, eqAt), v) || fnName(given.slice(0, eqAt), "y", ["x", "y", ...(opts.vars || [])]))) given = given.slice(eqAt + 1);
   const g = parse(given);
   if (!g.ok) return unreadable(g);
   const m = parse(item.a);
@@ -217,8 +226,20 @@ function multiple(f, g, vars) {
   return good >= 3 && ratio !== 0 ? true : null;
 }
 /** "f(x)", "g(x)", "f⁻¹(x)", "t_n", "t(n)", "tn": function notation standing for the model's left variable L. */
+/** A left side naming a combination of functions: (f∘g)(x), f(g(x)), (f + g)(x), (fg)(x), (f/g)(x). */
+const comboLhs = (lhs, v) => {
+  const l = String(lhs).replace(/\s+/g, "").toLowerCase().replace(/[−–]/g, "-").replace(/[×·*]/g, "");
+  // Nested calls: f(g(x)), g(f(h(x))) reduce to x.
+  let r = l; while (r.includes(`(${v})`) && /[fgh]\(/.test(r) && r !== (r = r.replace(new RegExp(`[fgh]\\(${v}\\)`), v)));
+  if (r === v && l !== v && /^[fgh]\(/.test(l)) return true;
+  // Written out: f(x) + g(x), f(x) − g(x), f(x)g(x), f(x)/g(x).
+  if (new RegExp(`^[fgh]\\(${v}\\)[+\\-/]?[fgh]\\(${v}\\)$`).test(l)) return true;
+  return l.endsWith(`(${v})`) && /[fgh]/.test(l) && /^[fgh∘+\-/()]+$/.test(l.slice(0, -(v.length + 2))) && l !== `(${v})`
+    && (/^\(.*\)$/.test(l.slice(0, -(v.length + 2))) || /^[fgh]\(/.test(l));
+};
 function fnName(lhs, L, vars) {
   const l = String(lhs).replace(/\s+/g, "").toLowerCase();
+  if ((vars && vars.length ? vars : ["x", "y"]).filter((v) => v !== L).some((v) => comboLhs(lhs, v))) return true;
   const others = (vars && vars.length ? vars : ["x", "y"]).filter((v) => v !== L);
   return others.some((v) => [`${L}(${v})`, `f(${v})`, `g(${v})`, `h(${v})`, `f⁻¹(${v})`, `f^-1(${v})`, `f^(-1)(${v})`,
     `${L}_${v}`, `${L}_{${v}}`, ...(v === "n" ? [`${L}${v}`] : [])].includes(l));
@@ -253,6 +274,7 @@ function markEq(given, item, opts) {
     return res(false, "ok", t ? t.msg : trapMsg(given, item, opts));
   }
   if (item.form === "vertex" && !isVertex(pr.node)) return res(false, "wrong-form", FORM_MSG.vertex);
+  if (item.form === "factored" && lhsVar && gl === lhsVar && !formOk("factored", { node: pr.node, src: g[1] }, { node: parse(m[1]).node })) return res(false, "wrong-form", FORM_MSG.factored);
   if (item.form === "slope-intercept") {
     const yOnRight = varsOf(pr.node).has(lhsVar || "y");
     if (!lhsVar || gl !== lhsVar || yOnRight) return res(false, "wrong-form", FORM_MSG["slope-intercept"]);
@@ -366,8 +388,14 @@ function pieces(s) {
   if (/^\{?\s*[a-z]\s*(∈|in)\s*r\s*\}?$/i.test(t) || /^(r|all real numbers)$/i.test(t)) return [{ lo: -Infinity, hi: Infinity, lc: false, hc: false }];
   const out = [];
   // "x ≠ 3" (a domain with one value left out): everything except 3.
+  // "x ≠ 1, x ≠ 3", "x ≠ 1 and x ≠ 3", "x ≠ 1, 3": every value left out.
   const ne = t.match(/^[a-z]\s*≠\s*(.+)$/i);
-  if (ne) { const v = endpoint(ne[1]); return Number.isFinite(v) ? [{ lo: -Infinity, hi: v, lc: false, hc: false }, { lo: v, hi: Infinity, lc: false, hc: false }] : null; }
+  if (ne) {
+    const vs = ne[1].split(/,|\band\b/i).map((x) => endpoint(x.trim().replace(/^[a-z]\s*≠\s*/i, ""))).sort((a, b) => a - b);
+    if (!vs.length || !vs.every(Number.isFinite)) return null;
+    const ends = [-Infinity, ...vs, Infinity];
+    return ends.slice(0, -1).map((lo, i) => ({ lo, hi: ends[i + 1], lc: false, hc: false }));
+  }
   if (/^[[(]/.test(t)) {
     for (const p of t.split(/∪|\s[uU]\s/)) {
       const m = p.trim().match(/^([[(])\s*(.+?)\s*,\s*(.+?)\s*([\])])$/);

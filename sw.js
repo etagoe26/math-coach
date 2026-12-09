@@ -1,12 +1,12 @@
 // Offline support: cache the whole app on first visit. Network first (so updates show up right away),
 // falling back to the cache when the tablet is offline.
-const VERSION = "math-coach-v19";
+const VERSION = "math-coach-v20";
 const FILES = [
   "./", "index.html", "manifest.webmanifest", "css/styles.css",
   "js/app.js", "js/checker.js", "js/coach.js", "js/hints8.js", "js/gen8.js", "js/adapt.js", "js/install.js", "js/quiz.js", "js/content.js", "js/figures.js", "js/format.js", "js/foundations.js",
   "js/ink.js", "js/lock.js", "js/notebook.js", "js/practice.js", "js/store.js",
   "js/expr.js", "js/answers.js", "js/paths.js", "js/g9.js", "js/gen9.js",
-  "js/gen-util.js", "js/g10.js", "js/gen10.js", "js/g11.js", "js/gen11.js",
+  "js/gen-util.js", "js/g10.js", "js/gen10.js", "js/g11.js", "js/gen11.js", "js/mhf4u.js", "js/genmhf4u.js",
   "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/apple-touch-icon.png",
 ];
 

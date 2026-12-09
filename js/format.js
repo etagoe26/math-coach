@@ -15,6 +15,7 @@ export const STRAND_COLOR = {
   "Geometry & Measurement": "#d35400",
   "Analytic Geometry": "#2f6db5", "Quadratic Relations": "#2e8b57", Trigonometry: "#d35400",
   "Characteristics of Functions": "#2f6db5", "Exponential Functions": "#8e44ad", "Discrete Functions": "#16808a", "Trigonometric Functions": "#d35400",
+  "Polynomial and Rational Functions": "#2e8b57", "Exponential and Logarithmic Functions": "#8e44ad",
 };
 
 export function shuffle(a) {
@@ -25,3 +26,13 @@ export function shuffle(a) {
   }
   return b;
 }
+
+// The symbol key row under an answer box. High-school items (with a `kind`) get the maths keys plus the
+// item's own extras, each key once; older items get the Grade 8 symbol row.
+const SYMBOLS = ["−", "/", "×", "÷", "^", "√", "π", "(", ")", ",", "<", ">", "≤", "≥", "=", "°", "%", "$"];
+const HS_KEYS = ["x", "y", "²", "^", "√", "π", "(", ")", "/", "−"];
+const INTERVAL_KEYS = ["≤", "≥", "<", ">", "∞", "∪", "[", "]", ","];
+export const keysFor = (it) => (it.kind ? [...new Set([...HS_KEYS, ...(it.kind === "interval" ? INTERVAL_KEYS : []), ...(it.keys || [])])] : SYMBOLS);
+
+// Answers are stored the way she may type them ("-3"); show a real minus sign. Leaves powers (x^-1) alone.
+export const minus = (s) => String(s).replace(/(^|[\s(\[=,])-(?=\d)/g, "$1−");

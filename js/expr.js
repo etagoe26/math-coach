@@ -2,8 +2,9 @@
 // into a tree, evaluates it, and decides whether two expressions are equal by trying them at many
 // values. Pure: no DOM, no network. Used by answers.js (marking) and the live preview under the box.
 
-const FUNCS = ["sqrt", "sin", "cos", "tan", "log", "ln", "abs"];
-const TRIG = ["sin", "cos", "tan"];
+const FUNCS = ["sqrt", "sin", "cos", "tan", "sec", "csc", "cot", "log", "ln", "abs"];
+const TRIG = ["sin", "cos", "tan", "sec", "csc", "cot"];
+const SUBS = "₀₁₂₃₄₅₆₇₈₉";
 const isLetter = (c) => /[a-zα-ωθ]/i.test(c);
 const isDigit = (c) => c >= "0" && c <= "9";
 
@@ -54,6 +55,13 @@ function tokenize(src) {
     if (isLetter(c)) {
       const rest = s.slice(i).toLowerCase();
       const f = FUNCS.find((n) => rest.startsWith(n));
+      if (f === "log") {
+        // A base: "log_2 8", "log_2(8)", "log₂8". Without one, log is base 10.
+        let j = i + 3, base = "";
+        if (s[j] === "_") { j++; while (j < s.length && (isDigit(s[j]) || s[j] === ".")) base += s[j++]; if (!base) return { err: "Put the base after log_ (log_2 8)", at: j }; }
+        else while (j < s.length && SUBS.includes(s[j])) base += SUBS.indexOf(s[j++]);
+        if (base) { if (!(+base > 0 && +base !== 1)) return { err: "A log base must be positive and not 1", at: i }; toks.push({ t: "fn", v: "logb", base: +base, at: i, sp }); sp = false; i = j; continue; }
+      }
       if (f) { push("fn", f, i); i += f.length; continue; }
       if (rest.startsWith("pi")) { push("const", "pi", i); i += 2; continue; }
       const v = c.toLowerCase();
@@ -149,7 +157,7 @@ export function parse(src) {
       if (trig && !br) {
         while (startsAtom(peek()) && peek().t !== "fn" && peek().t !== "num" && peek().t !== "bar") a = { t: "op", op: "*", a, b: power(), implicit: true };
       }
-      const f = { t: "fn", f: t.v, a };
+      const f = t.v === "logb" ? { t: "fn", f: "logb", base: t.base, a } : { t: "fn", f: t.v, a };
       return pw ? { t: "op", op: "^", a: f, b: pw } : f;
     }
     fail(t.t === "rp" ? "There's an extra closing bracket" : "Something is missing here", t.at);
@@ -183,6 +191,10 @@ export function evaluate(node, env = {}, { angle = "deg" } = {}) {
           case "sin": return Math.sin(a * k);
           case "cos": return Math.cos(a * k);
           case "tan": return Math.tan(a * k);
+          case "sec": return 1 / Math.cos(a * k);
+          case "csc": return 1 / Math.sin(a * k);
+          case "cot": return 1 / Math.tan(a * k);
+          case "logb": return a <= 0 ? NaN : Math.log(a) / Math.log(n.base);
           case "log": return a <= 0 ? NaN : Math.log10(a);
           case "ln": return a <= 0 ? NaN : Math.log(a);
           case "abs": return Math.abs(a);
@@ -286,6 +298,7 @@ function html(n) {
     case "fn":
       if (n.f === "sqrt") return `<span class="rad">√<span class="radicand">${html(n.a)}</span></span>`;
       if (n.f === "abs") return `|${html(n.a)}|`;
+      if (n.f === "logb") return `log<sub>${numTxt(n.base)}</sub>(${html(n.a)})`;
       return `${n.f}(${html(n.a)})`;
     case "op": {
       if (n.op === "+") return n.b.t === "neg" ? `${html(n.a)} − ${html(n.b.a)}` : `${html(n.a)} + ${html(n.b)}`;

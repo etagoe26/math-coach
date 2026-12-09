@@ -32,6 +32,14 @@ export function frac(n, d) {
   n /= g; d /= g;
   return d === 1 ? int(n) : `${n < 0 ? MINUS : ""}${Math.abs(n)}/${d}`;
 }
+/** nπ/d in lowest terms: "π/6", "5π/6", "−π/2", "2π", "0". */
+export function piFrac(n, d) {
+  if (n === 0) return "0";
+  if (d < 0) { n = -n; d = -d; }
+  const g = gcd(n, d) || 1;
+  n /= g; d /= g;
+  return `${n < 0 ? MINUS : ""}${Math.abs(n) === 1 ? "" : Math.abs(n)}π${d === 1 ? "" : `/${d}`}`;
+}
 export const line = (m, b) => `y = ${lin(m, b)}`;
 export const LETTERS = "ABCD";
 /** Pick-one item: shuffles options, the right one marked by `right` index. */
@@ -51,3 +59,6 @@ export function withoutClashes(it) {
 }
 /** Wrap a course's raw makers: clamp the tier and drop traps that clash with the answer. */
 export const wrapMakers = (G) => Object.fromEntries(Object.entries(G).map(([id, f]) => [id, (tier = 2) => withoutClashes(f(clampTier(tier)))]));
+
+/** A numerator or denominator in brackets, unless it is one term already: "x", "3", "−2x". */
+export const br = (s) => (/^−?\d*x?$/.test(String(s)) && String(s) !== "" ? String(s) : `(${s})`);
