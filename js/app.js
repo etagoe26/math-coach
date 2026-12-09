@@ -10,7 +10,9 @@ import { G11 } from "./g11.js";
 import { GEN11 } from "./gen11.js";
 import { MHF4U } from "./mhf4u.js";
 import { GENMHF4U } from "./genmhf4u.js";
-import { PATHS, progress, isOpen, refreshUnlocks, unitOpen, devUnlock, pathOf, pathById, REQUIRED_LEVEL } from "./paths.js";
+import { MDM4U } from "./mdm4u.js";
+import { GENMDM4U } from "./genmdm4u.js";
+import { PATHS, progress, isOpen, refreshUnlocks, unitOpen, devUnlock, pathOf, pathById, REQUIRED_LEVEL, newestPaths, unlockNews as unlockMessages, homeGroups } from "./paths.js";
 import { TIER_LABEL, startTier, afterSession, afterConfidence, afterReview, isDue, unitWeight, weightedPick } from "./adapt.js";
 import { fmt, esc, STRAND_COLOR, shuffle, minus } from "./format.js";
 import { plain } from "./checker.js";
@@ -28,7 +30,7 @@ import {
 // Every unit the app has; openAll() is the ones she can use now (high-school courses stay locked
 // until the course before is done: see paths.js).
 // High-school courses: lessons and question makers per path id (paths.js holds the locks).
-const COURSES = { g9: { units: G9, makers: GEN9 }, g10: { units: G10, makers: GEN10 }, g11: { units: G11, makers: GEN11 }, mhf4u: { units: MHF4U, makers: GENMHF4U } };
+const COURSES = { g9: { units: G9, makers: GEN9 }, g10: { units: G10, makers: GEN10 }, g11: { units: G11, makers: GEN11 }, mhf4u: { units: MHF4U, makers: GENMHF4U }, mdm4u: { units: MDM4U, makers: GENMDM4U } };
 const HS = PATHS.filter((p) => COURSES[p.id]); // in order: g9, g10, ...
 const EVERY = [...FOUNDATIONS, ...G8, ...HS.flatMap((p) => COURSES[p.id].units)];
 const byId = Object.fromEntries(EVERY.map((u) => [u.id, u]));
@@ -37,8 +39,8 @@ const isUnitOpen = (id) => unitOpen(id, state.unlocked, DEV);
 const openAll = () => EVERY.filter((u) => isUnitOpen(u.id));
 const courseOpen = (pathId) => isOpen(pathId, state.unlocked, DEV);
 const openCourses = () => HS.filter((p) => courseOpen(p.id));
-/** The open course with the highest grade (new practice comes from here), or null. */
-const newestOpen = () => openCourses().slice(-1)[0] || null;
+/** The open courses of the highest grade (new practice comes from these). */
+const newestOpen = () => newestPaths(openCourses().map((p) => p.id));
 let unlockNews = []; // paths opened since Home was last shown
 function checkUnlocks() {
   const opened = refreshUnlocks(state.unlocked, unitLevel, today());
@@ -120,11 +122,12 @@ function dailyItems() {
   const out = shuffle(mistakeItems()).slice(0, 3);
   const due = shuffle(openAll().filter((u) => isDue(state.units[u.id], today()))).slice(0, 3);
   for (const u of due) out.push({ ...makeItem(u, startTier(state.units[u.id])), review: true });
-  // Once a high-school course is open, new practice comes from the newest one (older units still come back when due).
+  // Once a high-school course is open, new practice comes from the newest grade's courses (older units still come back when due).
   let started = openAll().filter((u) => state.units[u.id]?.sessions.length);
   const newest = newestOpen();
-  if (newest) { const mine = started.filter((u) => pathOf(u.id) === newest.id); started = mine.length ? mine : [COURSES[newest.id].units[0]]; }
-  const pool = started.length ? started.map((u) => [u, unitWeight(state.units[u.id], unitLevel(u.id))])
+  if (newest.length) { const mine = started.filter((u) => newest.includes(pathOf(u.id))); started = mine.length ? mine : newest.map((id) => COURSES[id].units[0]); }
+  // A unit not started yet weighs 0 in unitWeight, so a first unit offered as a fallback counts as 1.
+  const pool = started.length ? started.map((u) => [u, unitWeight(state.units[u.id], unitLevel(u.id)) || 1])
     : [[lookup(state.placement?.start) || FOUNDATIONS[0], 1]];
   for (let guard = 0; out.length < 10 && guard < 200; guard++) {
     const u = weightedPick(pool);
@@ -218,23 +221,34 @@ function viewWho() {
 }
 
 // A high-school course on Home: its units when open; a locked tile with progress when the course
-// before it is open; nothing while that one is still locked too.
-function courseSection(p, step) {
+// before it is open; nothing (null) while that one is still locked too.
+function courseBody(p) {
   const name = p.title.replace(" Mathematics", "");
   if (!courseOpen(p.id)) {
-    if (p.needs !== "g8" && !courseOpen(p.needs)) return "";
+    if (p.needs !== "g8" && !courseOpen(p.needs)) return null;
     const pr = progress(p.id, unitLevel);
-    return `<h2><span class="step">${step}</span> ${esc(name)} <small>${p.code} · locked</small></h2>
-      <a class="tile locked" href="#/locked/${p.id}" style="--c:#8a96a8"><span class="num">\u{1F512}</span>
+    return { locked: true, html: `<a class="tile locked" href="#/locked/${p.id}" style="--c:#8a96a8"><span class="num">\u{1F512}</span>
         <span class="t">${esc(name)} (${p.code})<br><small class="muted">${pr.done} of ${pr.total} ${esc(p.needTitle)} units at Level ${REQUIRED_LEVEL}+</small></span>
-        <span class="lockbar"><div style="width:${Math.round((pr.done / pr.total) * 100)}%"></div></span></a>`;
+        <span class="lockbar"><div style="width:${Math.round((pr.done / pr.total) * 100)}%"></div></span></a>` };
   }
   const by = {};
   for (const u of COURSES[p.id].units) (by[u.strand] ||= []).push(u);
-  return `<h2><span class="step">${step}</span> ${esc(name)} <small>${p.code} · Ontario curriculum</small></h2>
-    ${Object.entries(by).map(([st, us]) => `<h3 class="strand" style="--c:${STRAND_COLOR[st]}">${esc(st)}</h3>
+  return { locked: false, html: `${Object.entries(by).map(([st, us]) => `<h3 class="strand" style="--c:${STRAND_COLOR[st]}">${esc(st)}</h3>
       <div class="tiles">${us.map((u) => tile(u)).join("")}</div>`).join("")}
-    <a class="tile final" href="#/practice/mixed-${p.id}" style="--c:#c0392b"><span class="num">★</span><span class="t">${esc(name)} Mixed Review</span></a>`;
+    <a class="tile final" href="#/practice/mixed-${p.id}" style="--c:#c0392b"><span class="num">★</span><span class="t">${esc(name)} Mixed Review</span></a>` };
+}
+function courseSection(p, step) {
+  const b = courseBody(p);
+  if (!b) return "";
+  return `<h2><span class="step">${step}</span> ${esc(p.title.replace(" Mathematics", ""))} <small>${p.code} · ${b.locked ? "locked" : "Ontario curriculum"}</small></h2>${b.html}`;
+}
+// A grade with more than one course (Grade 12): one heading, the courses side by side.
+function gradeSection(g, step) {
+  const cols = g.paths.map((p) => [p, courseBody(p)]).filter(([, b]) => b);
+  if (!cols.length) return "";
+  return `<h2><span class="step">${step}</span> Grade ${g.grade} <small>university courses</small></h2>
+    <div class="course-cols">${cols.map(([p, b]) => `<div class="course-col">
+      <h3 class="course-title">${esc(p.title.replace(/^Grade \d+ /, ""))} · ${p.code}${b.locked ? " <small>locked</small>" : ""}</h3>${b.html}</div>`).join("")}</div>`;
 }
 
 function viewLocked(pathId) {
@@ -255,7 +269,7 @@ function viewLocked(pathId) {
 
 function viewHome() {
   setNav("home");
-  const news = unlockNews.splice(0).map((id) => `<div class="unlock-toast">\u{1F389} ${esc(pathById(id).title.replace(" Mathematics", ""))} is open! You finished every ${esc(pathById(id).needTitle)} unit at Level ${REQUIRED_LEVEL} or higher.</div>`).join("");
+  const news = unlockMessages(unlockNews.splice(0)).map((m) => `<div class="unlock-toast">\u{1F389} ${esc(m)}</div>`).join("");
   const n = Object.values(state.units).reduce((a, u) => a + u.sessions.length, 0);
   const recent = Object.entries(state.units).filter(([, u]) => u.last).sort((a, b) => (a[1].last < b[1].last ? 1 : -1))[0];
   const ru = recent && lookup(recent[0]);
@@ -296,7 +310,7 @@ function viewHome() {
       ${Object.entries(g8ByStrand).map(([s, us]) => `<h3 class="strand" style="--c:${STRAND_COLOR[s]}">${esc(s)}</h3>
         <div class="tiles">${us.map((u) => tile(u)).join("")}</div>`).join("")}
       <a class="tile final" href="#/practice/final" style="--c:#c0392b"><span class="num">★</span><span class="t">Grade 8 Final Mixed Review</span></a>
-      ${HS.map((p, i) => courseSection(p, 3 + i)).join("")}
+      ${homeGroups(HS).map((g, i) => (g.paths.length === 1 ? courseSection(g.paths[0], 3 + i) : gradeSection(g, 3 + i))).join("")}
     </section>`, "Math Coach");
 }
 

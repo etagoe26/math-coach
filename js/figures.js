@@ -78,6 +78,25 @@ export function graph(spec) {
     if ("x" in a) g += `<line x1="${sx(a.x)}" y1="${sy(y0)}" x2="${sx(a.x)}" y2="${sy(y1)}" stroke="#8a96a8" stroke-width="1.2" stroke-dasharray="5 4"/>`;
     else g += `<line x1="${sx(x0)}" y1="${sy(a.y)}" x2="${sx(x1)}" y2="${sy(a.y)}" stroke="#8a96a8" stroke-width="1.2" stroke-dasharray="5 4"/>`;
   }
+  // spec.shade = {f, from, to}: the area under f between from and to (drawn first, behind the curve).
+  if (spec.shade) {
+    const r = parse(spec.shade.f), base = Math.max(y0, Math.min(y1, 0));
+    const a = Math.max(x0, spec.shade.from), b = Math.min(x1, spec.shade.to);
+    if (r.ok && b > a) {
+      let d = `M${sx(a).toFixed(1)} ${sy(base).toFixed(1)}`;
+      for (let k = 0; k <= 80; k++) {
+        const x = a + ((b - a) * k) / 80, y = evaluate(r.node, { x }, { angle: spec.angle || "deg" });
+        d += `L${sx(x).toFixed(1)} ${sy(Number.isFinite(y) ? Math.max(y0, Math.min(y1, y)) : base).toFixed(1)}`;
+      }
+      g += `<path class="shade" fill="#2f6db5" fill-opacity="0.28" stroke="none" d="${d}L${sx(b).toFixed(1)} ${sy(base).toFixed(1)}Z"/>`;
+    }
+  }
+  // spec.bars = [[x, h], …]: bars of width spec.barWidth (default 1) centred on x, for histograms.
+  const bw = spec.barWidth || 1;
+  for (const [x, h] of spec.bars || []) {
+    const top = sy(Math.max(0, h)), bot = sy(Math.min(0, h) || Math.max(y0, 0));
+    g += `<rect class="bar" x="${sx(x - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${(sx(x + bw / 2) - sx(x - bw / 2)).toFixed(1)}" height="${Math.max(0, bot - top).toFixed(1)}" fill="#8fb3e0" stroke="#1f2a44" stroke-width="1"/>`;
+  }
   // curves: sampled at 200 points, broken where undefined or where they jump across the window
   (spec.curves || []).forEach((c, ci) => {
     const r = parse(c.f);
@@ -96,6 +115,15 @@ export function graph(spec) {
     }
     if (d) g += `<path fill="none" stroke="${c.color || COLORS[ci % COLORS.length]}" stroke-width="2.4"${c.dash ? ' stroke-dasharray="6 4"' : ""} d="${d}"/>`;
   });
+  // spec.box = {min, q1, med, q3, max, y}: a box plot at height y.
+  if (spec.box) {
+    const { min, q1, med, q3, max } = spec.box, cy = sy(spec.box.y ?? (y0 + y1) / 2), h = 14;
+    g += `<g class="box" stroke="#1f2a44" stroke-width="1.8" fill="none">`
+      + `<line x1="${sx(min)}" y1="${cy}" x2="${sx(q1)}" y2="${cy}"/><line x1="${sx(q3)}" y1="${cy}" x2="${sx(max)}" y2="${cy}"/>`
+      + `<line x1="${sx(min)}" y1="${cy - h / 2}" x2="${sx(min)}" y2="${cy + h / 2}"/><line x1="${sx(max)}" y1="${cy - h / 2}" x2="${sx(max)}" y2="${cy + h / 2}"/>`
+      + `<rect x="${sx(q1)}" y="${cy - h}" width="${sx(q3) - sx(q1)}" height="${2 * h}" fill="#dfe9f7"/>`
+      + `<line x1="${sx(med)}" y1="${cy - h}" x2="${sx(med)}" y2="${cy + h}"/></g>`;
+  }
   for (const s of spec.segments || []) g += `<line x1="${sx(s.from[0])}" y1="${sy(s.from[1])}" x2="${sx(s.to[0])}" y2="${sy(s.to[1])}" stroke="${s.color || COLORS[0]}" stroke-width="2.4"/>`;
   for (const v of spec.vectors || []) {
     const [ax1, ay1, bx, by] = [sx(v.from[0]), sy(v.from[1]), sx(v.to[0]), sy(v.to[1])];

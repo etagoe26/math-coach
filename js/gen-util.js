@@ -62,3 +62,47 @@ export const wrapMakers = (G) => Object.fromEntries(Object.entries(G).map(([id, 
 
 /** A numerator or denominator in brackets, unless it is one term already: "x", "3", "−2x". */
 export const br = (s) => (/^−?\d*x?$/.test(String(s)) && String(s) !== "" ? String(s) : `(${s})`);
+
+// ------------------------------------------------------------------ counting and statistics (MDM4U)
+export const fact = (n) => { let f = 1; for (let k = 2; k <= n; k++) f *= k; return f; };
+export const nPr = (n, r) => { if (r > n) return 0; let p = 1; for (let k = n - r + 1; k <= n; k++) p *= k; return p; };
+export const nCr = (n, r) => { if (r > n || r < 0) return 0; r = Math.min(r, n - r); let c = 1; for (let i = 1; i <= r; i++) c = (c * (n - r + i)) / i; return Math.round(c); };
+/** v rounded to n places, half away from zero, as a number (0.30856 → 0.3086). */
+export const round = (v, n) => { const k = 10 ** n, a = Number((Math.abs(v) * k).toPrecision(12)); return (Math.sign(v) || 1) * Math.round(a) / k; };
+/** erf by its series for |x| ≤ 3, and erfc by a continued fraction beyond (good to about 1e-14). */
+function erf(x) {
+  const ax = Math.abs(x);
+  if (ax <= 3) {
+    let term = ax, sum = ax;
+    for (let n = 1; n < 200 && Math.abs(term) > 1e-17 * Math.abs(sum); n++) { term *= (-ax * ax) / n; sum += term / (2 * n + 1); }
+    return Math.sign(x) * (2 / Math.sqrt(Math.PI)) * sum;
+  }
+  let K = ax;
+  for (let k = 60; k >= 1; k--) K = ax + (k / 2) / K;
+  return Math.sign(x) * (1 - Math.exp(-ax * ax) / (Math.sqrt(Math.PI) * K));
+}
+/** Φ(z): the area under the standard normal curve to the left of z. */
+export const normCdf = (z) => 0.5 * (1 + erf(z / Math.SQRT2));
+/** Φ⁻¹(p), by bisection on normCdf. */
+export function normInv(p) {
+  let lo = -10, hi = 10;
+  for (let i = 0; i < 100; i++) { const mid = (lo + hi) / 2; if (normCdf(mid) < p) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
+export const binomPmf = (n, k, p) => nCr(n, k) * p ** k * (1 - p) ** (n - k);
+/** Summary of a data list. Quartiles are the medians of the lower and upper halves (the middle value left out). */
+export function stats(data) {
+  const s = [...data].sort((a, b) => a - b), n = s.length;
+  const med = (a) => (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2);
+  const lower = s.slice(0, Math.floor(n / 2)), upper = s.slice(Math.ceil(n / 2));
+  const mean = s.reduce((a, b) => a + b, 0) / n, ss = s.reduce((a, b) => a + (b - mean) ** 2, 0);
+  return { n, mean, median: med(s), q1: med(lower), q3: med(upper), min: s[0], max: s[n - 1], popSd: Math.sqrt(ss / n), sampSd: Math.sqrt(ss / (n - 1)) };
+}
+/** Least-squares line y = mx + b and the correlation r for [[x, y], …]. */
+export function linReg(pts) {
+  const n = pts.length, mx = pts.reduce((a, p) => a + p[0], 0) / n, my = pts.reduce((a, p) => a + p[1], 0) / n;
+  let sxy = 0, sxx = 0, syy = 0;
+  for (const [x, y] of pts) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; syy += (y - my) ** 2; }
+  const m = sxy / sxx;
+  return { m, b: my - m * mx, r: sxy / Math.sqrt(sxx * syy) };
+}

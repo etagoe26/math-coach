@@ -373,6 +373,42 @@ function markExact(given, item) {
   return res(false, "ok", trapMsg(given, item, {}));
 }
 
+// ---- one number in any exact form: 3/8, 0.375, 37.5%, 8!/5!, C(8, 3), 40 320.
+const PLACE_WORDS = { one: 1, two: 2, three: 3, four: 4 };
+/** Decimal places the question asks for ("Round to 4 decimal places" → 4, "nearest whole number" → 0), or null. */
+function placesAsked(q) {
+  const m = /round(?:ed)? to (\d|one|two|three|four) decimal place/i.exec(String(q || ""));
+  if (m) return PLACE_WORDS[m[1].toLowerCase()] ?? +m[1];
+  return /nearest whole number/i.test(String(q || "")) ? 0 : null;
+}
+function numText(given, item) {
+  let s = String(given).trim().replace(/^[a-zθ]\s*=\s*/i, "");
+  if (item.unit === "%") s = s.replace(/\s*%\s*$/, "");
+  if (/^[−-]?\d{1,3}([ ,]\d{3})+$/.test(s)) s = s.replace(/[ ,]/g, ""); // thousands: 40 320, 40,320, −22 680
+  // Counting notation typed in lowercase: 8c3, c(8, 3), 8p3, p(8, 3).
+  s = s.replace(/(\d)\s*([cp])\s*(?=\d)/g, (m, d, l) => d + l.toUpperCase()).replace(/(^|[^a-z])([cp])\s*\(/g, (m, b, l) => b + l.toUpperCase() + "(");
+  return s;
+}
+function markNum(given, item) {
+  const s = numText(given, item);
+  const r = parse(s);
+  if (!r.ok) return unreadable(r);
+  const v = num(s), m = num(numText(item.a, item));
+  if (!Number.isFinite(v)) return res(false);
+  const n = placesAsked(item.q), tol = item.tol ?? (n == null ? null : 0.51 * 10 ** -n);
+  const near = (x, y) => (tol == null ? same(x, y) : Math.abs(x - y) <= tol + 1e-12);
+  if (near(v, m)) return res(true);
+  const trap = (item.traps || []).find((t) => { const tv = typeof t.v === "number" ? t.v : num(numText(t.v, item)); return Number.isFinite(tv) && near(v, tv); });
+  if (trap) return res(false, "ok", trap.msg);
+  // The right value, rounded: exact questions want it exactly; rounding questions want the places asked.
+  const d = ((s.split(".")[1] || "").match(/^\d*/) || [""])[0].length;
+  if (hasDecimal(s) && d && Math.abs(v - m) <= 0.5 * 10 ** -d + 1e-12) {
+    if (tol == null) return res(false, "wrong-form", FORM_MSG.exact);
+    if (n != null && d < n) return res(false, "ok", `Round to ${n} decimal place${n === 1 ? "" : "s"}, as the question asks.`);
+  }
+  return res(false);
+}
+
 // ---- intervals: (−∞, 3], x ≤ 3, {x ∈ R | x ≤ 3}, pieces joined with ∪ or "or"
 const INF = /^(\+)?(∞|inf|infinity)$/i, NINF = /^-(∞|inf|infinity)$/i;
 function endpoint(s) {
@@ -547,6 +583,7 @@ export function markAnswer(given, item, extra = {}) {
       case "set": return markSet(given, item);
       case "point": return markPoint(given, item);
       case "num-exact": return markExact(given, item);
+      case "num": return markNum(given, item);
       case "interval": return markInterval(given, item);
       case "restricted": return markRestricted(given, item, opts, extra);
       case "vector": return markVector(given, item);

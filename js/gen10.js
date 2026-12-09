@@ -49,7 +49,7 @@ const G = {
       let a, c; do { a = nz(-5, 5); c = nz(-5, 5); } while (a + c * m === 0);
       const d = a * x0 + c * y0;
       return { q: `Solve by substitution:<br>y = ${lin(m, b)}<br>${std(a, c, d)}`, a: pt(x0, y0), kind: "point", vars: XY, head: "Substitution",
-        steps: [`Replace y in the second equation with ${lin(m, b)}.`, `${int(a)}x ${c < 0 ? MINUS : "+"} ${Math.abs(c) === 1 ? "" : Math.abs(c)}(${lin(m, b)}) = ${int(d)}, so x = ${int(x0)}.`, `y = ${co(m)}(${int(x0)}) ${b < 0 ? MINUS : "+"} ${Math.abs(b)} = ${int(y0)}. Answer: <b>${pt(x0, y0)}</b>`],
+        steps: [`Replace y in the second equation with ${lin(m, b)}.`, `${int(a)}x ${c < 0 ? MINUS : "+"} ${Math.abs(c) === 1 ? "" : Math.abs(c)}${lin(m, b) === "x" ? "x" : `(${lin(m, b)})`} = ${int(d)}, so x = ${int(x0)}.`, `y = ${co(m)}(${int(x0)}) ${b < 0 ? MINUS : "+"} ${Math.abs(b)} = ${int(y0)}. Answer: <b>${pt(x0, y0)}</b>`],
         traps: [{ v: pt(y0, x0), msg: "The point is (x, y): x first." }] };
     }
     if (t === 1) {

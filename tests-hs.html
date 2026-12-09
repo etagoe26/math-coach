@@ -201,6 +201,37 @@ await section("graph", async () => {
   log((d.match(/M/g) || []).length >= 2, "graph: breaks at asymptote");
   const gp = F.graph({ x: [-2 * Math.PI, 2 * Math.PI], y: [-3, 3], xpi: 2, angle: "rad", curves: [{ f: "sin x" }] });
   log(gp.includes(">π/2<") && gp.includes(">3π/2<") && gp.includes(">−π<"), "figures: x ticks in π");
+  // v21: MDM4U engine.
+  { const E = await import("./js/expr.js"), A = await import("./js/answers.js"), M = (g, item) => A.markAnswer(g, item);
+    const ev = (t, env = {}) => E.evaluate(E.parse(t).node, env);
+    log(ev("5!") === 120 && ev("8!/5!") === 336 && ev("0!") === 1 && ev("C(8,3)") === 56 && ev("P(8, 3)") === 336 && ev("8C3") === 56
+      && ev("₈C₃") === 56 && ev("8 nCr 3") === 56 && ev("₈P₃") === 336 && Number.isNaN(ev("2.5!")) && ev("C(3,5)") === 0
+      && Math.abs(ev("37.5%") - 0.375) < 1e-12 && E.toHtml("C(8,3)").includes("<sub>8</sub>C<sub>3</sub>"), "expr: factorials, counting notation and percent");
+    const P38 = { a: "3/8", kind: "num", q: "What is the probability?" }, P13 = { a: "1/3", kind: "num", q: "What is the probability?" };
+    log(["3/8", "6/16", "0.375", "37.5%"].every((g) => M(g, P38).ok) && M("0.38", P38).form === "wrong-form" && M("1/3", P13).ok
+      && M("0.333", P13).form === "wrong-form" && !M("3/5", P38).ok, "answers: probabilities in any exact form");
+    const C336 = { a: "336", kind: "num", q: "How many ways?" }, C8 = { a: "40320", kind: "num", q: "How many ways?" };
+    log(["336", "8!/5!", "P(8, 3)", "8P3", "₈P₃"].every((g) => M(g, C336).ok) && ["40 320", "40,320", "8!"].every((g) => M(g, C8).ok)
+      && !M("56", C336).ok, "answers: counts typed as expressions");
+    const C56 = { a: "56", kind: "num", q: "How many committees?" }, NEG = { a: "-22680", kind: "num", q: "What is the coefficient?" };
+    log(["8c3", "8C3", "c(8, 3)", "c(8,3)", "C(8, 3)"].every((g) => M(g, C56).ok) && ["8p3", "p(8, 3)"].every((g) => M(g, C336).ok)
+      && ["−22 680", "-22,680", "-22680", "−22680"].every((g) => M(g, NEG).ok) && !M("22 680", NEG).ok, "answers: lowercase counting notation and grouped negatives");
+    const R4 = { a: "0.3085", kind: "num", q: "Find P(X < 40). Round to 4 decimal places." };
+    log(M("0.3085", R4).ok && M("0.30854", R4).ok && !M("0.3086", R4).ok && M("0.31", R4).msg === "Round to 4 decimal places, as the question asks."
+      && M("0.3086", { ...R4, tol: 0.00015 }).ok && M("2.5%", { a: "2.5", kind: "num", unit: "%", q: "What percent?" }).ok
+      && M("2.5", { a: "2.5", kind: "num", unit: "%", q: "What percent?" }).ok
+      && M("35", { a: "35", kind: "num", q: "Round to the nearest whole number." }).ok && M("34.6", { a: "35", kind: "num", q: "Round to the nearest whole number." }).ok,
+      "answers: rounding to the places asked");
+    const fb = F.graph({ x: [0, 6], y: [0, 6], bars: [[1, 3], [2, 5]], box: { min: 1, q1: 2, med: 3, q3: 4, max: 5, y: 1 }, curves: [{ f: "x" }], shade: { f: "x", from: 1, to: 2 } });
+    log((fb.match(/class="bar"/g) || []).length === 2 && fb.includes('class="box"') && fb.includes('class="shade"'), "figures: bars, box plots and shading");
+    const U = await import("./js/gen-util.js");
+    let ok = false; try { ok = Math.abs(U.normCdf(1) - 0.8413447461) < 1e-9 && Math.abs(U.normCdf(1.96) - 0.9750021049) < 1e-9 && Math.abs(U.normCdf(-0.5) - 0.3085375387) < 1e-9
+      && Math.abs(U.normInv(0.975) - 1.959963985) < 1e-7 && U.nCr(10, 3) === 120 && U.nPr(8, 3) === 336 && U.fact(10) === 3628800
+      && Math.abs(U.binomPmf(10, 3, 0.2) - 0.201326592) < 1e-9 && U.round(0.30856, 4) === 0.3086 && U.round(-2.25, 1) === -2.3
+      && U.stats([1, 2, 3, 4, 5, 6, 7, 8]).q1 === 2.5 && U.stats([1, 2, 3, 4, 5, 6, 7, 8]).q3 === 6.5
+      && Math.abs(U.stats([2, 4, 4, 4, 5, 5, 7, 9]).popSd - 2) < 1e-12 && Math.abs(U.linReg([[0, 1], [1, 3], [2, 5]]).m - 2) < 1e-12
+      && Math.abs(U.linReg([[0, 1], [1, 3], [2, 5]]).r - 1) < 1e-12; } catch (e) { ok = false; }
+    log(ok, "gen-util: counting and statistics helpers"); }
   { const { minus } = await import("./js/format.js");
     log(minus("-3") === "−3" && minus("x = -2, x = 5") === "x = −2, x = 5" && minus("(-4, 0)") === "(−4, 0)" && minus("2x^-1") === "2x^-1" && minus(-7) === "−7" && minus("10") === "10",
       "format: answers shown with a real minus sign"); }
@@ -254,9 +285,21 @@ await section("paths", async () => {
   const ul3 = { g9: "2026-12-01", g10: "2026-12-05", g11: "2026-12-08" };
   log(P.refreshUnlocks(ul3, lvl({ ...g8all, ...g9all, ...g10all, ...Object.fromEntries(g11ids.slice(0, 9).map((id) => [id, 3])) }), "2026-12-09").length === 0 && !ul3.mhf4u
     && P.unitOpen("mhf4u2", ul3, false) === false && P.unitOpen("g11u2", ul3, false) === true, "paths: mhf4u locked behind g11");
-  log(P.refreshUnlocks({}, lvl({ ...g8all, ...g9all, ...g10all, ...Object.fromEntries(g11ids.map((id) => [id, 3])) }), "2026-12-09").join() === "g9,g10,g11,mhf4u", "paths: mhf4u chained unlock");
+  log(P.refreshUnlocks({}, lvl({ ...g8all, ...g9all, ...g10all, ...Object.fromEntries(g11ids.map((id) => [id, 3])) }), "2026-12-09").join() === "g9,g10,g11,mhf4u,mdm4u", "paths: mhf4u chained unlock");
   log(P.pathById("mhf4u")?.code === "MHF4U" && P.pathById("mhf4u").needs === "g11" && P.pathById("mhf4u").grade === 12 && P.pathById("mhf4u").units.length === 9
     && P.pathOf("mhf4u9") === "mhf4u" && P.needIds("mhf4u").length === 10, "paths: mhf4u entry");
+  const ul4 = { g9: "2026-12-01", g10: "2026-12-05", g11: "2026-12-08" };
+  log(P.refreshUnlocks(ul4, lvl({ ...g8all, ...g9all, ...g10all, ...Object.fromEntries(g11ids.slice(0, 9).map((id) => [id, 3])) }), "2026-12-09").length === 0 && !ul4.mdm4u
+    && P.unitOpen("mdm4u2", ul4, false) === false, "paths: mdm4u locked behind g11");
+  log(P.pathById("mdm4u")?.code === "MDM4U" && P.pathById("mdm4u").needs === "g11" && P.pathById("mdm4u").grade === 12 && P.pathById("mdm4u").units.length === 8
+    && P.pathOf("mdm4u8") === "mdm4u" && P.needIds("mdm4u").length === 10, "paths: mdm4u entry");
+  log(JSON.stringify(P.newestPaths(["g9", "g10", "g11", "mhf4u", "mdm4u"])) === '["mhf4u","mdm4u"]' && JSON.stringify(P.newestPaths(["g9"])) === '["g9"]' && P.newestPaths([]).length === 0,
+    "paths: newest grade has every Grade 12 course");
+  const both = P.unlockNews(["mhf4u", "mdm4u"]);
+  log(both.length === 1 && both[0] === "Grade 12 Advanced Functions and Grade 12 Data Management are open! You finished every Grade 11 unit at Level 3 or higher."
+    && P.unlockNews(["mdm4u"]).join() === "Grade 12 Data Management is open! You finished every Grade 11 unit at Level 3 or higher." && P.unlockNews(["g9", "g10"]).length === 2,
+    "paths: courses opened together share one message");
+  log(P.homeGroups(P.PATHS).map((g) => g.grade + ":" + g.paths.length).join() === "9:1,10:1,11:1,12:2", "paths: Home groups Grade 12 courses");
   log(P.unitOpen("g9u3", {}, false) === false && P.unitOpen("g8u3", {}, false) === true && P.unitOpen("F2", {}, false) === true
     && P.unitOpen("g9u3", { g9: "2026-12-07" }, false) === true && P.unitOpen("g9u3", {}, true) === true && P.pathOf("g9u3") === "g9" && P.pathOf("g8u1") === null,
     "paths: locked units filtered");
@@ -652,6 +695,155 @@ await section("mhf4u", async () => {
   log(rv.touch.length === 0, `mhf4u: touch and cross graphs are far enough apart to see${rv.touch.length ? `: ${rv.touch.slice(0, 2).join(" | ")}` : ""}`);
   log(rv.dbl.length === 0, `mhf4u: double-angle traps name the slip${rv.dbl.length ? `: ${rv.dbl.slice(0, 2).join(" | ")}` : ""}`);
   log(rv.vert.length === 0, `mhf4u: rate graphs show the turning point${rv.vert.length ? `: ${rv.vert.slice(0, 2).join(" | ")}` : ""}`);
+});
+
+// ------------------------------------------------------------------ Grade 12 Data Management (MDM4U)
+await section("mdm4u", async () => {
+  const { MDM4U } = await import("./js/mdm4u.js");
+  const { STRAND_COLOR } = await import("./js/format.js");
+  const ids = Array.from({ length: 8 }, (_, i) => `mdm4u${i + 1}`);
+  const bad = MDM4U.filter((u) => !(u.grade === 12 && u.code === "MDM4U" && STRAND_COLOR[u.strand] && u.key.length >= 2 && u.key.length <= 4 && u.example.length === 3
+    && u.example.every((x) => typeof x === "string" && x) && u.explain && u.explain.q && u.explain.a && u.tips.length === 3)).map((u) => u.id);
+  log(MDM4U.map((u) => u.id).join() === ids.join() && bad.length === 0, `mdm4u: 8 lessons with every part${bad.length ? ` (bad: ${bad.join(", ")})` : ""}`);
+  const { GENMDM4U } = await import("./js/genmdm4u.js");
+  const E = await import("./js/expr.js");
+  const val = (s) => E.evaluate(E.parse(String(s)).node, {}, {});
+  await makerChecks("mdm4u", GENMDM4U, ids);
+  // Recounts done here, independently of gen-util: listing, building and plain factorials.
+  const F = (n) => { let f = 1; for (let k = 2; k <= n; k++) f *= k; return f; };
+  const Cn = (n, r) => (r < 0 || r > n ? 0 : F(n) / (F(r) * F(n - r)));
+  const r4 = (v) => Math.round(+(v * 1e4).toFixed(6)) / 1e4;
+  const draw = (id, test, want = 200, tries = 4000) => { const out = []; for (let k = 0; k < tries && out.length < want; k++) { const it = GENMDM4U[id](1 + (k % 3)); if (test(it)) out.push(it); } return out; };
+  // Unit 1: arrangements counted by listing them.
+  const perms = (a) => (a.length <= 1 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map((p) => [x, ...p])));
+  const VOW = /[AEIOU]/, cache = new Map();
+  const listed = (w, rule) => {
+    const key = `${w}|${rule}`;
+    if (cache.has(key)) return cache.get(key);
+    const seen = new Set();
+    for (const p of perms(w.split(""))) {
+      const s = p.join(""), gap = Math.abs(s.indexOf(w[0]) - s.indexOf(w[1]));
+      if (rule === "vowel" && !VOW.test(s[0])) continue;
+      if (rule === "vowel-cons" && !(VOW.test(s[0]) && !VOW.test(s[s.length - 1]))) continue;
+      if (rule === "together" && gap !== 1) continue;
+      if (rule === "apart" && gap === 1) continue;
+      seen.add(s);
+    }
+    cache.set(key, seen.size);
+    return seen.size;
+  };
+  const wordItems = draw("mdm4u1", (it) => it.word && it.word.length <= 7);
+  const arrBad = wordItems.filter((it) => val(it.a) !== listed(it.word, it.rule)).map((it) => `${it.word} ${it.rule || ""}: ${it.a} vs ${listed(it.word, it.rule)}`);
+  log(wordItems.length >= 100 && arrBad.length === 0, `mdm4u: arrangements counted by listing (${wordItems.length})${arrBad.length ? `: ${arrBad.slice(0, 3).join(" | ")}` : ""}`);
+  // Unit 2: Pascal's triangle built by adding, grid routes summed cell by cell.
+  const tri = [[1]];
+  for (let r = 1; r <= 30; r++) tri.push(Array.from({ length: r + 1 }, (_, i) => (tri[r - 1][i - 1] || 0) + (tri[r - 1][i] || 0)));
+  const routes = (m, n) => { const g = Array.from({ length: m + 1 }, () => Array(n + 1).fill(1)); for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) g[i][j] = g[i - 1][j] + g[i][j - 1]; return g[m][n]; };
+  const pgItems = draw("mdm4u2", (it) => it.pascal || it.grid);
+  const pgBad = pgItems.filter((it) => {
+    const want = it.pascal ? tri[it.pascal[0]][it.pascal[1]] : it.grid[2] ? routes(it.grid[2][0], it.grid[2][1]) * routes(it.grid[0] - it.grid[2][0], it.grid[1] - it.grid[2][1]) : routes(it.grid[0], it.grid[1]);
+    return val(it.a) !== want;
+  }).map((it) => `${JSON.stringify(it.pascal || it.grid)}: ${it.a}`);
+  log(pgItems.some((it) => it.pascal) && pgItems.some((it) => it.grid) && pgBad.length === 0, `mdm4u: Pascal and grid routes built, not computed${pgBad.length ? `: ${pgBad.slice(0, 3).join(" | ")}` : ""}`);
+  // Unit 3: dice probabilities by listing every outcome.
+  const diceItems = draw("mdm4u3", (it) => it.dice, 60);
+  const diceBad = diceItems.filter((it) => {
+    const { count, target, not } = it.dice;
+    let fav = 0;
+    for (let k = 0; k < 6 ** count; k++) { let s = 0, x = k; for (let d = 0; d < count; d++) { s += (x % 6) + 1; x = Math.floor(x / 6); } if (s === target) fav++; }
+    const p = fav / 6 ** count;
+    return Math.abs(val(it.a) - (not ? 1 - p : p)) > 1e-12;
+  }).map((it) => `${JSON.stringify(it.dice)}: ${it.a}`);
+  log(diceItems.length >= 20 && diceBad.length === 0, `mdm4u: dice probabilities by listing outcomes${diceBad.length ? `: ${diceBad.slice(0, 3).join(" | ")}` : ""}`);
+  // Unit 4: binomial and hypergeometric answers recomputed from factorials.
+  const distItems = draw("mdm4u4", (it) => it.binom || it.hyper);
+  const pmf = (n, k, p) => Cn(n, k) * p ** k * (1 - p) ** (n - k);
+  const distBad = distItems.filter((it) => {
+    let v;
+    if (it.hyper) { const { N, a, n, k } = it.hyper; v = (Cn(a, k) * Cn(N - a, n - k)) / Cn(N, n); }
+    else { const { n, k, p, op } = it.binom; v = 0; for (let j = 0; j <= n; j++) if (op === "=" ? j === k : op === "≥" ? j >= k : j <= k) v += pmf(n, j, p); }
+    return Math.abs(Number(it.a) - r4(v)) > 1e-9;
+  }).map((it) => `${JSON.stringify(it.binom || it.hyper)}: ${it.a}`);
+  log(distItems.some((it) => it.binom) && distItems.some((it) => it.hyper) && distBad.length === 0, `mdm4u: distributions recomputed${distBad.length ? `: ${distBad.slice(0, 3).join(" | ")}` : ""}`);
+  const AN = await import("./js/answers.js");
+  const { stats } = await import("./js/gen-util.js");
+  const M = (g, it) => AN.markAnswer(String(g), it);
+  // Review fixes: rounded traps never round to 0 or 1, 4-place answers keep their zeros, and hints show real minus signs.
+  const polish = [];
+  for (const id of ids) for (let k = 0; k < 300; k++) {
+    const it = GENMDM4U[id](1 + (k % 3)), q = String(it.q);
+    if (/Round to 4 decimal places/.test(q)) {
+      if (!/^\d\.\d{4}$/.test(it.a)) polish.push(`${id} answer ${it.a}`);
+      for (const t of it.traps || []) if (Number(t.v) === 0 || Number(t.v) === 1) polish.push(`${id} trap ${t.v}`);
+    }
+    for (const st of it.steps || []) if (/(^|[\s(=÷×])-\d/.test(String(st).replace(/<[^>]+>/g, ""))) polish.push(`${id} hint: ${String(st).slice(0, 60)}`);
+  }
+  log(polish.length === 0, `mdm4u: rounded traps, 4-place answers and minus signs${polish.length ? `: ${[...new Set(polish)].slice(0, 4).join(" | ")}` : ""}`);
+  // Unit 6: no leading-question item (textbooks file it under different biases).
+  let lead = 0;
+  for (let k = 0; k < 600; k++) if (/Don't you agree/.test(String(GENMDM4U.mdm4u6(1 + (k % 3)).q))) lead++;
+  log(lead === 0, "mdm4u: bias items avoid the contested leading-question case");
+  // Unit 5: Φ here by Simpson's rule; a z-table answer and a calculator answer are both accepted.
+  const phi = (z) => { const n = 2000, h = z / n, f = (t) => Math.exp((-t * t) / 2) / Math.sqrt(2 * Math.PI); let s = f(0) + f(z); for (let i = 1; i < n; i++) s += (i % 2 ? 4 : 2) * f(i * h); return 0.5 + (s * h) / 3; };
+  const zinv = (p) => { let lo = -6, hi = 6; for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (phi(m) < p) lo = m; else hi = m; } return (lo + hi) / 2; };
+  const r1 = (v) => Math.round(+(v * 10).toFixed(6)) / 10, f4 = (v) => +v.toFixed(4);
+  const normItems = draw("mdm4u5", (it) => it.z, 1500), normBad = [];
+  for (const it of normItems) {
+    const [za, zb] = it.z, ok = (g) => M(g, it).ok;
+    if (it.z.some((z) => Math.abs(z * 100 - Math.round(z * 100)) > 1e-9)) normBad.push(`z ${it.z}`);
+    if (it.nop === "<" && Math.abs(Number(it.a) - r4(phi(za))) > 1e-9) normBad.push(`< ${za}: ${it.a}`);
+    if (it.nop === ">" && !(ok(r4(1 - phi(za))) && ok(f4(1 - r4(phi(za)))))) normBad.push(`> ${za}: ${it.a}`);
+    if (it.nop === "between" && !(ok(f4(r4(phi(zb)) - r4(phi(za)))) && ok(r4(phi(zb) - phi(za))))) normBad.push(`between ${za}, ${zb}: ${it.a}`);
+    if (it.nop === "pct") { const { mu, sigma, p } = it.norm, ze = zinv(p); if (!(ok(r1(mu + (Math.round(ze * 100) / 100) * sigma)) && ok(r1(mu + ze * sigma)))) normBad.push(`pct ${p}: ${it.a}`);
+      // 0.95 sits halfway between the table's 0.9495 (z = 1.64) and 0.9505 (z = 1.65): both are a table answer.
+      if ((p === 0.95 || p === 0.05) && !(ok(r1(mu + Math.sign(ze) * 1.64 * sigma)) && ok(r1(mu + Math.sign(ze) * 1.65 * sigma)))) normBad.push(`pct tie ${p} σ ${sigma}: ${it.a}`); }
+  }
+  log(["<", ">", "between", "pct"].every((o) => normItems.some((it) => it.nop === o)) && normBad.length === 0, `mdm4u: normal answers agree with a z-table${normBad.length ? `: ${normBad.slice(0, 3).join(" | ")}` : ""}`);
+  // Unit 7: quartiles agree by every common method; the other standard deviation is a trap that names its divisor.
+  const med = (a) => (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2);
+  const posQ = (s, pos) => { const i = Math.floor(pos), f = pos - i; return s[i] + f * ((s[i + 1] ?? s[i]) - s[i]); };
+  const s7 = draw("mdm4u7", (it) => it.data && it.ask, 300), qBad = [];
+  for (const it of s7) {
+    const s = [...it.data].sort((x, y) => x - y), n = s.length;
+    if (["q1", "q3", "iqr"].includes(it.ask) || (it.fig && it.fig.graph && it.fig.graph.box)) {
+      const ways = [[med(s.slice(0, Math.floor(n / 2))), med(s.slice(Math.ceil(n / 2)))], [med(s.slice(0, Math.ceil(n / 2))), med(s.slice(Math.floor(n / 2)))],
+        [posQ(s, (n + 1) / 4 - 1), posQ(s, (3 * (n + 1)) / 4 - 1)], [posQ(s, (n - 1) / 4), posQ(s, (3 * (n - 1)) / 4)]];
+      if (!ways.every(([a, b]) => Math.abs(a - ways[0][0]) < 1e-9 && Math.abs(b - ways[0][1]) < 1e-9)) qBad.push(`quartile methods differ: ${s.join(",")}`);
+      const want = { q1: ways[0][0], q3: ways[0][1], iqr: ways[0][1] - ways[0][0] }[it.ask];
+      if (want !== undefined && Math.abs(val(it.a) - want) > 1e-9) qBad.push(`${it.ask}: ${it.a} vs ${want}`);
+    }
+    if (it.ask === "popSd" || it.ask === "sampSd") {
+      const mean = s.reduce((x, y) => x + y, 0) / n, ss = s.reduce((x, y) => x + (y - mean) ** 2, 0), pop = it.ask === "popSd";
+      if (Math.abs(Number(it.a) - r1(Math.sqrt(ss / (pop ? n : n - 1)))) > 1e-9) qBad.push(`${it.ask}: ${it.a}`);
+      const other = r1(Math.sqrt(ss / (pop ? n - 1 : n))), t = (it.traps || []).find((x) => Math.abs(Number(x.v) - other) < 1e-9);
+      if (!t || M(t.v, it).msg !== t.msg || !(pop ? /divide by n, not n − 1/ : /divide by n − 1, not n/).test(t.msg)) qBad.push(`${it.ask}: other sd ${other} not a named trap`);
+    }
+  }
+  log(s7.some((it) => it.ask === "popSd") && s7.some((it) => it.ask === "sampSd") && s7.some((it) => it.ask === "q1" || it.ask === "q3") && qBad.length === 0, `mdm4u: quartiles and standard deviation${qBad.length ? `: ${[...new Set(qBad)].slice(0, 3).join(" | ")}` : ""}`);
+  // Units 5, 7, 8: figures are drawn from the item's own numbers.
+  const figBad = [], kinds = new Set();
+  for (const id of ["mdm4u5", "mdm4u7", "mdm4u8"]) for (const it of draw(id, (x) => x.fig && x.fig.graph, 150)) {
+    const g = it.fig.graph;
+    if (g.box) { kinds.add("box"); const st = stats(it.data); for (const [k, v] of [["min", st.min], ["q1", st.q1], ["med", st.median], ["q3", st.q3], ["max", st.max]]) if (Math.abs(g.box[k] - v) > 1e-9) figBad.push(`box ${k}`); }
+    if (g.bars) { kinds.add("bars"); if (g.bars.reduce((t, [, h]) => t + h, 0) !== it.data.length) figBad.push("bars"); }
+    if (g.scatter) { kinds.add("scatter"); if (JSON.stringify(g.scatter) !== JSON.stringify(it.data)) figBad.push("scatter"); }
+    if (g.shade) {
+      kinds.add("shade");
+      const { mu, sigma } = it.norm, a = mu + it.z[0] * sigma, b = it.z[1] !== undefined ? mu + it.z[1] * sigma : null;
+      const good = it.nop === "<" ? Math.abs(g.shade.to - a) < 1e-9 && g.shade.from <= g.x[0] : it.nop === ">" ? Math.abs(g.shade.from - a) < 1e-9 && g.shade.to >= g.x[1] : Math.abs(g.shade.from - a) < 1e-9 && Math.abs(g.shade.to - b) < 1e-9;
+      if (!good) figBad.push(`shade ${it.nop}`);
+    }
+  }
+  log(["box", "bars", "scatter", "shade"].every((k) => kinds.has(k)) && figBad.length === 0, `mdm4u: figures match their data${figBad.length ? `: ${[...new Set(figBad)].join(", ")}` : ""}`);
+  // Unit 8: r, m and b recomputed from sums.
+  const regItems = draw("mdm4u8", (it) => it.data && ["r", "m", "b"].includes(it.ask), 150), regBad = [];
+  for (const it of regItems) {
+    const n = it.data.length, Sx = it.data.reduce((t, p) => t + p[0], 0), Sy = it.data.reduce((t, p) => t + p[1], 0), Sxy = it.data.reduce((t, p) => t + p[0] * p[1], 0),
+      Sxx = it.data.reduce((t, p) => t + p[0] ** 2, 0), Syy = it.data.reduce((t, p) => t + p[1] ** 2, 0);
+    const m = (n * Sxy - Sx * Sy) / (n * Sxx - Sx ** 2), want = { m, b: (Sy - m * Sx) / n, r: (n * Sxy - Sx * Sy) / Math.sqrt((n * Sxx - Sx ** 2) * (n * Syy - Sy ** 2)) }[it.ask];
+    if (Math.abs(Number(it.a) - want) > 0.005 + 1e-9) regBad.push(`${it.ask}: ${it.a} vs ${want}`);
+  }
+  log(["r", "m", "b"].every((k) => regItems.some((it) => it.ask === k)) && regBad.length === 0, `mdm4u: regression and correlation recomputed${regBad.length ? `: ${regBad.slice(0, 3).join(" | ")}` : ""}`);
 });
 
 document.getElementById("sum").textContent = `${pass} passed, ${fail} failed`;

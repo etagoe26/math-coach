@@ -15,6 +15,8 @@ export const PATHS = [
     units: Array.from({ length: 10 }, (_, i) => `g11u${i + 1}`) },
   { id: "mhf4u", grade: 12, code: "MHF4U", title: "Grade 12 Advanced Functions", needs: "g11", needTitle: "Grade 11",
     units: Array.from({ length: 9 }, (_, i) => `mhf4u${i + 1}`) },
+  { id: "mdm4u", grade: 12, code: "MDM4U", title: "Grade 12 Data Management", needs: "g11", needTitle: "Grade 11",
+    units: Array.from({ length: 8 }, (_, i) => `mdm4u${i + 1}`) },
 ];
 const byId = Object.fromEntries(PATHS.map((p) => [p.id, p]));
 const unitToPath = Object.fromEntries(PATHS.flatMap((p) => p.units.map((u) => [u, p.id])));
@@ -58,4 +60,38 @@ export function refreshUnlocks(unlocked, levelOf, today) {
 export function unitOpen(unitId, unlocked, dev) {
   const p = pathOf(unitId);
   return !p || isOpen(p, unlocked, dev);
+}
+
+/** The open courses of the highest grade, in PATHS order (new practice comes from these). */
+export function newestPaths(openIds) {
+  const open = PATHS.filter((p) => openIds.includes(p.id));
+  if (!open.length) return [];
+  const top = Math.max(...open.map((p) => p.grade));
+  return open.filter((p) => p.grade === top).map((p) => p.id);
+}
+
+/** One message per group of courses opened together by the same finished course. */
+export function unlockNews(ids) {
+  const groups = [];
+  for (const id of ids) {
+    const p = byId[id];
+    if (!p) continue;
+    const g = groups.find((x) => x.needs === p.needs);
+    if (g) g.paths.push(p); else groups.push({ needs: p.needs, paths: [p] });
+  }
+  return groups.map(({ paths }) => {
+    const names = paths.map((p) => p.title.replace(" Mathematics", ""));
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+    return `${list} ${names.length === 1 ? "is" : "are"} open! You finished every ${paths[0].needTitle} unit at Level ${REQUIRED_LEVEL} or higher.`;
+  });
+}
+
+/** Courses grouped by grade, in order: Grade 12 has two courses side by side on Home. */
+export function homeGroups(paths) {
+  const out = [];
+  for (const p of paths) {
+    const last = out[out.length - 1];
+    if (last && last.grade === p.grade) last.paths.push(p); else out.push({ grade: p.grade, paths: [p] });
+  }
+  return out;
 }
