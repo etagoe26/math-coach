@@ -846,6 +846,70 @@ await section("mdm4u", async () => {
   log(["r", "m", "b"].every((k) => regItems.some((it) => it.ask === k)) && regBad.length === 0, `mdm4u: regression and correlation recomputed${regBad.length ? `: ${regBad.slice(0, 3).join(" | ")}` : ""}`);
 });
 
+await section("report", async () => {
+  const { conferenceReport, reportText, outcome } = await import("./js/report.js");
+  const INFO = { u1: { label: "G9-1", title: "Number Sense", course: "Grade 9 Mathematics (MTH1W)", explain: { q: "Why does order matter?", a: "Because multiplying comes first." }, key: ["Brackets first, then exponents."], tips: ["Use a receipt to round prices."] },
+    u2: { label: "G9-2", title: "Algebra", course: "Grade 9 Mathematics (MTH1W)", explain: { q: "What is a like term?", a: "Same variable and power." }, key: ["Collect like terms."], tips: ["Count coins as x and y."] } };
+  const info = (id) => INFO[id] || null;
+  let ts = 0;
+  const E = (o) => ({ sid: o.sid || "s1", d: o.d || "2026-12-01", ts: ++ts, kind: "unit", mode: "practice", unitId: "u1", tier: 2, q: "What is 2 + 3 × 4?", a: "14", head: "Order of operations", given: "14", tries: ["14"], correct: true, why: "", hints: 0, ...o });
+  log(outcome(E({})) === "alone" && outcome(E({ tries: ["20", "14"] })) === "retry" && outcome(E({ hints: 2 })) === "hinted" && outcome(E({ correct: false, given: "20", tries: ["20", "18"] })) === "missed"
+    && outcome(E({ override: true })) === "claimed" && outcome(E({ correct: false, why: "Skipped" })) === "skipped", "report: how each answer was reached");
+  const now = [
+    ...[1, 2, 3].map((k) => E({ sid: `a${k}`, d: `2026-12-0${k}` })), E({ sid: "a3", d: "2026-12-03", tier: 3 }),
+    E({ sid: "a2", unitId: "u2", head: "Like terms", q: "Simplify 3x + 2x − x.", a: "4x", given: "5x", tries: ["6x", "5x"], correct: false, why: "Count the x's: the last term takes one away." }),
+    E({ sid: "a3", d: "2026-12-03", unitId: "u2", head: "Like terms", q: "Simplify 5y − 2y + y.", a: "4y", given: "2y", tries: ["2y", "3y"], correct: false, why: "Count the x's: the last term takes one away." }),
+    E({ sid: "a3", d: "2026-12-03", unitId: "u2", head: "Like terms", q: "Simplify 2a + a.", a: "3a", given: "3a", tries: ["3a"], hints: 1, scratch: true }),
+    E({ sid: "a3", d: "2026-12-03", head: "", a: "Because the multiplication is done before the addition, every time.", given: "times goes first so you dont add first", tries: ["times goes first so you dont add first"], self: true }),
+    ...Array.from({ length: 10 }, (_, k) => E({ sid: "a4", d: "2026-12-04", head: "Rounding", q: `Round ${k}.46 to 1 decimal place.`, a: `${k}.5`, given: `${k}.5`, tries: [`${k}.5`] })),
+  ];
+  const before = Array.from({ length: 12 }, (_, k) => E({ sid: `b${k % 3}`, d: "2026-11-20", correct: k % 2 === 0, given: k % 2 ? "20" : "14", tries: k % 2 ? ["20", "20"] : ["14"] }));
+  const r = conferenceReport({ name: "Tester", from: "2026-11-27", to: "2026-12-10", entries: now, earlier: before, info, units: { u1: { confidence: 2, best: { s: 7, t: 10 } } }, logSince: "2026-11-01", helpSince: "2026-12-02" });
+  const t = reportText(r);
+  const heads = r.sections.map((s) => s.h);
+  log(["1.", "2.", "3.", "4.", "5.", "6.", "7."].every((p) => heads.some((h) => h.startsWith(p))) && heads.includes("A question to ask") && !r.short,
+    "report: all seven sections and a closing question");
+  log(/Order of operations[^\n]*\n?[^]*Consistently: 4 of 4 alone, over 3 sessions/.test(t) && /Like terms/.test(r.sections[2].text) && /3 of 3 questions/.test(r.sections[2].text) && /2 not solved/.test(r.sections[2].text)
+    && /6x/.test(r.sections[2].text) && /Count the x's/.test(r.sections[2].text) && /hypothesis/.test(r.sections[2].text), "report: strengths counted, support quotes her answer and the app's mistake message");
+  log(/A strength:<\/b> Order of operations/.test(r.sections[0].html) && !/[.?!]”\./.test(t) && /times goes first so you dont add first/.test(t) && /“Level 2”/.test(t) && /Hints and scratchpad use are recorded from 2 December 2026/.test(t) && /Grade 9 Mathematics \(MTH1W\)/.test(r.header),
+    "report: her own words, her own rating, and the date hints started being recorded");
+  log(/6 of 12 in the period before/.test(t) && /Test myself/.test(r.sections.find((s) => s.h.startsWith("6.")).text), "report: progress compares with the period before; the plan checks with Test myself");
+  log(!/\b(she|her|he|his|him|hers)\b/i.test(t.replace(/“[^”]*”/g, "")), "report: names the child, no he/she");
+  const thin = conferenceReport({ name: "Tester", from: "2026-12-01", to: "2026-12-10", entries: now.slice(0, 3), earlier: [], info, helpSince: null });
+  const none = conferenceReport({ name: "Tester", from: "2026-12-01", to: "2026-12-10", entries: [], earlier: [], info });
+  log(thin.short && /shorter report/.test(reportText(thin)) && /isn't enough earlier work/.test(reportText(thin))
+    && none.short && /no recorded practice/.test(reportText(none)), "report: thin or empty records give a shorter report that says what would help");
+  const mean = conferenceReport({ name: "<b>X</b>", from: "2026-12-01", to: "2026-12-10", entries: [E({ q: "<img src=x onerror=alert(1)>", given: "<script>" })], info });
+  log(!/<img|<script|<b>X/.test(mean.sections.map((s) => s.html).join("")), "report: answers and names are escaped");
+  // Fixes from the v22 review.
+  const one = (o) => conferenceReport({ name: "Ada", from: "2026-12-01", to: "2026-12-14", info, helpSince: "2026-11-01", ...o });
+  const many = Array.from({ length: 19 }, (_, k) => E({ sid: `m${k % 4}`, d: `2026-12-0${1 + (k % 4)}` })).concat([E({ sid: "m1", correct: false, given: "20", tries: ["20", "20"] })]);
+  const r1 = one({ entries: many });
+  log(/Order of operations/.test(r1.sections[1].text) && !/No question type was solved/.test(r1.sections[1].text) && !/Order of operations/.test(r1.sections[2].text),
+    "report: one miss in twenty doesn't erase a strength");
+  const oldSelf = { sid: "o1", d: "2026-12-02", ts: ++ts, unitId: "u1", tier: null, q: "Why does order matter?", a: "Because the multiplication is done before the addition, every time, whatever order it is written in.", head: "Think about it", given: "times first", tries: ["times first"], correct: true, why: "" };
+  const longNew = E({ head: "", a: "A long model answer that is more than eighty characters long so the old guess would call it an explanation." });
+  const blank = { ...oldSelf, ts: ++ts, self: true, given: "  ", tries: ["  "] };
+  const r2 = one({ entries: [...many, oldSelf, longNew, blank] });
+  const t2 = reportText(r2);
+  log(/wrote 1 explanation/.test(t2) && /times first/.test(t2) && !/wrote: “”/.test(t2) && /answered 21 questions/.test(t2), "report: old and blank explanations sorted out correctly");
+  const pre = Array.from({ length: 12 }, () => { const e = E({ d: "2026-11-20" }); delete e.hints; return e; });
+  const cur = Array.from({ length: 12 }, (_, k) => E({ d: "2026-12-03", hints: k < 6 ? 1 : 0 }));
+  const r3 = one({ entries: cur, earlier: pre, helpSince: "2026-12-01" });
+  log(/right on the first try/.test(r3.sections[0].text) && /About as many/.test(r3.sections[0].text) && /weren't recorded/.test(reportText(r3)), "report: periods without hint records compare first-try answers");
+  const ov = E({ override: true, tries: ["0.50", "0.5"] });
+  log(/fixed it on the second try in 0 of 1 cases/.test(reportText(one({ entries: [...many, ov] }))), "report: 'I was right' isn't counted as fixed on the second try");
+  log(/x<3 and y>2/.test(reportText(one({ entries: [...many, E({ correct: false, unitId: "u2", head: "Inequalities", given: "x<3 and y>2", tries: ["x<3 and y>2", "x<3 and y>2"] }), E({ correct: false, unitId: "u2", head: "Inequalities", given: "x<3 and y>2", tries: ["x<3 and y>2", "x<3 and y>2"] })] }))),
+    "report: answers with < and > are quoted exactly");
+  const noEx = (id) => (id === "u1" ? { ...INFO.u1, explain: null, key: ["She lines up the = signs."], example: ["2 + 3 × 4 = 2 + 12 = 14"] } : null);
+  const r4 = conferenceReport({ name: "Ada", from: "2026-12-01", to: "2026-12-14", entries: [...many, E({ correct: false, given: "20", tries: ["20", "20"] })], info: noEx });
+  log(r4.sections.some((s) => s.h.startsWith("7.")) && !/\bShe\b/.test(reportText(r4)), "report: home help without an explain question, and no pronouns from lesson text");
+  const r5 = one({ entries: many.concat(many.map((e) => ({ ...e, ts: ++ts }))), earlier: many.map((e) => ({ ...e, tier: null, d: "2026-11-20" })) });
+  log(!/now at a harder level/.test(reportText(r5)), "report: no 'harder level' claim without tier data");
+  const late = E({ sid: "z", d: "2026-12-01", ts: 1e12, q: "Latest one: 9 − 4 × 2?", a: "1", given: "1", tries: ["1"] });
+  log(/Latest one/.test(one({ entries: [late, ...many] }).sections.at(-1).text), "report: the closing question uses the most recent work");
+});
+
 document.getElementById("sum").textContent = `${pass} passed, ${fail} failed`;
 document.getElementById("sum").className = fail ? "f" : "p";
 window.TEST_RESULT = { pass, fail, failures: [...out.querySelectorAll(".f")].map((x) => x.textContent) };

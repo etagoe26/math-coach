@@ -367,3 +367,14 @@ body.locked .install-banner { bottom: calc(16px + env(safe-area-inset-bottom)); 
 .lock-screen ul { padding-left: 0; list-style: none; }
 .lock-screen li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .unlock-toast { background: #eafaf0; border: 2px solid var(--green); border-radius: 12px; padding: 10px 14px; margin: 10px 0; font-weight: 700; }
+
+/* Conference report (Grown-ups area) */
+.report { margin-top: 14px; border-top: 2px solid #d5dde8; padding-top: 10px; }
+.report h2 { margin: 10px 0 2px; } .report h3 { margin: 20px 0 6px; } .report h4 { margin: 14px 0 4px; }
+.report ul { padding-left: 22px; } .report li { margin: 6px 0; line-height: 1.5; }
+@media print {
+  body.print-report * { visibility: hidden; }
+  body.print-report .report, body.print-report .report * { visibility: visible; }
+  body.print-report .report { position: absolute; left: 0; top: 0; width: 100%; border: 0; }
+  body.print-report .no-print { display: none !important; }
+}
