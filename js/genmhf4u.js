@@ -657,7 +657,7 @@ const G = {
       if (op === "×") traps.push({ v: `y = ${poly(compose(f, g))}`, msg: "That's f(g(x)). (fg)(x) means f(x) × g(x)." });
       return { q: `f(x) = ${sup(poly(f))} and g(x) = ${sup(poly(g))}. Find ${name}, simplified.`, a: `y = ${poly(res)}`, kind: "eq", vars: XY, head: "Sums, differences and products", keys: ["∘"],
         steps: [op === "×" ? "Multiply f(x) by g(x): every term by every term." : `${op === "+" ? "Add" : "Subtract"} the like terms${op === "−" ? ", with g(x) in brackets" : ""}.`,
-          `(${sup(poly(f))}) ${op} (${sup(poly(g))})`, `<b>${name} = ${sup(poly(res))}</b>`], traps };
+          `${br(sup(poly(f)))} ${op} ${op === "−" || /^−/.test(poly(g)) ? `(${sup(poly(g))})` : br(sup(poly(g)))}`, `<b>${name} = ${sup(poly(res))}</b>`], traps };
     }
     if (t === 1) {
       const f = F(), g = Gf(), order = pick(["fg", "gf"]);
@@ -667,7 +667,7 @@ const G = {
       if (poly(other) !== poly(res)) traps.push({ v: `y = ${poly(other)}`, msg: `That's ${order === "fg" ? "g(f(x))" : "f(g(x))"}. For ${name}, put ${order === "fg" ? "g(x)" : "f(x)"} into ${order === "fg" ? "f" : "g"}.` });
       return { q: `f(x) = ${sup(poly(f))} and g(x) = ${sup(poly(g))}. Find ${name}, simplified.`, a: `y = ${poly(res)}`, kind: "eq", vars: XY, head: "Composition", keys: ["∘"],
         fg: { f: poly(f), g: poly(g), order },
-        steps: [`Put ${order === "fg" ? `g(x) = ${sup(poly(g))}` : `f(x) = ${sup(poly(f))}`} in place of every x in ${order === "fg" ? "f" : "g"}.`, `${order === "fg" ? "f" : "g"}(${sup(poly(order === "fg" ? g : f))}) = ${sup(polyOf(order === "fg" ? f : g, `(${poly(order === "fg" ? g : f)})`))}`, `<b>${name} = ${sup(poly(res))}</b>`], traps };
+        steps: [`Put ${order === "fg" ? `g(x) = ${sup(poly(g))}` : `f(x) = ${sup(poly(f))}`} in place of every x in ${order === "fg" ? "f" : "g"}.`, `${order === "fg" ? "f" : "g"}(${sup(poly(order === "fg" ? g : f))}) = ${sup(polyOf(order === "fg" ? f : g, poly(order === "fg" ? g : f) === "x" ? "x" : `(${poly(order === "fg" ? g : f)})`))}`, `<b>${name} = ${sup(poly(res))}</b>`], traps };
     }
     if (t === 2) {
       const f = F(), g = Gf(), a = R(-3, 3), order = pick(["fg", "gf"]);

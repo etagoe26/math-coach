@@ -8,6 +8,20 @@ const SUBS = "₀₁₂₃₄₅₆₇₈₉";
 const isLetter = (c) => /[a-zα-ωθ]/i.test(c);
 const isDigit = (c) => c >= "0" && c <= "9";
 
+// Counting notation: C(8, 3), P(8, 3), 8C3, 8 nCr 3, ₈C₃. A count node keeps n in `a` and r in `b`.
+const cntNode = (f, a, b) => ({ t: "cnt", f, a, b });
+const numNode = (v) => ({ t: "num", v });
+/** The index of the ")" that closes the bracket opening at s[i], and of a top-level comma inside it (or -1). */
+function bracketComma(s, i) {
+  let d = 0, comma = -1;
+  for (let j = i; j < s.length; j++) {
+    if ("([{".includes(s[j])) d++;
+    else if (")]}".includes(s[j])) { d--; if (d === 0) return { close: j, comma }; }
+    else if (s[j] === "," && d === 1 && comma < 0) comma = j;
+  }
+  return null;
+}
+
 // ------------------------------------------------------------------ tokens
 // Every token keeps `at`, its position in what she typed, so errors can point at the right spot.
 function tokenize(src) {
@@ -35,10 +49,24 @@ function tokenize(src) {
         i = j + mix[0].length; sp = false;
         continue;
       }
+      const cn = /^\s*(nCr|nPr|C|P)\s*(\d+)/.exec(s.slice(j));
+      if (cn && /^\d+$/.test(txt)) {
+        toks.push({ t: "node", node: cntNode(cn[1].includes("P") ? "P" : "C", numNode(+txt), numNode(+cn[2])), at: i, sp }); sp = false;
+        i = j + cn[0].length; continue;
+      }
       push("num", parseFloat(txt), i);
       i = j; sp = false;
       continue;
     }
+    if (SUBS.includes(c)) {
+      // ₈C₃, ₈P₃
+      const m = new RegExp(`^([${SUBS}]+)([CP])([${SUBS}]+)`).exec(s.slice(i));
+      if (!m) return { err: `I don't know the symbol “${c}”`, at: i };
+      const d = (t) => +[...t].map((ch) => SUBS.indexOf(ch)).join("");
+      toks.push({ t: "node", node: cntNode(m[2], numNode(d(m[1])), numNode(d(m[3]))), at: i, sp }); sp = false;
+      i += m[0].length; continue;
+    }
+    if (c === "!" || c === "%") { push("post", c, i); i++; continue; }
     if (c === "²" || c === "³") { push("op", "^", i); push("num", c === "²" ? 2 : 3, i); i++; continue; }
     if (c === "°") { i++; continue; } // "30°" is just 30: angles are already in degrees
     if (c === "±") { push("op", "±", i); i++; continue; } // only shown in the preview: it never evaluates
@@ -52,6 +80,16 @@ function tokenize(src) {
     if (c === "|") { push("bar", c, i); i++; continue; }
     if (c === "√") { push("fn", "sqrt", i); i++; continue; }
     if (c === "π") { push("const", "pi", i); i++; continue; }
+    if ((c === "C" || c === "P") && s[i + 1] === "(") {
+      const bc = bracketComma(s, i + 1);
+      if (bc && bc.comma > 0) {
+        const n = parse(s.slice(i + 2, bc.comma)), r = parse(s.slice(bc.comma + 1, bc.close));
+        if (!n.ok) return { err: n.err, at: i + 2 + n.at };
+        if (!r.ok) return { err: r.err, at: bc.comma + 1 + r.at };
+        toks.push({ t: "node", node: cntNode(c, n.node, r.node), at: i, sp }); sp = false;
+        i = bc.close + 1; continue;
+      }
+    }
     if (isLetter(c)) {
       const rest = s.slice(i).toLowerCase();
       const f = FUNCS.find((n) => rest.startsWith(n));
@@ -88,7 +126,7 @@ export function parse(src) {
   let p = 0, absDepth = 0;
   const peek = () => toks[p];
   const fail = (err, at) => { throw { err, at: at ?? (toks[p] ? toks[p].at : lx.end) }; };
-  const startsAtom = (t) => t && (t.t === "num" || t.t === "var" || t.t === "const" || t.t === "lp" || t.t === "fn" || (t.t === "bar" && absDepth === 0));
+  const startsAtom = (t) => t && (t.t === "num" || t.t === "node" || t.t === "var" || t.t === "const" || t.t === "lp" || t.t === "fn" || (t.t === "bar" && absDepth === 0));
 
   function expr() {
     let n = term();
@@ -118,7 +156,9 @@ export function parse(src) {
     return power();
   }
   function power() {
-    const base = atom();
+    let base = atom();
+    // Postfix ! and %: 8!, 37.5%.
+    while (peek() && peek().t === "post") base = { t: "post", op: toks[p++].v, a: base };
     if (peek() && peek().t === "op" && peek().v === "^") { p++; return { t: "op", op: "^", a: base, b: unary() }; }
     return base;
   }
@@ -126,6 +166,7 @@ export function parse(src) {
     const t = peek();
     if (!t) fail("Something is missing at the end", lx.end);
     if (t.t === "num") { p++; return { t: "num", v: t.v }; }
+    if (t.t === "node") { p++; return t.node; }
     if (t.t === "var") { p++; return { t: "var", n: t.v }; }
     if (t.t === "const") { p++; return { t: "const", n: t.v }; }
     if (t.t === "lp") {
@@ -175,6 +216,13 @@ export function parse(src) {
 
 // ------------------------------------------------------------------ evaluation
 const RAD = Math.PI / 180;
+/** n! for whole numbers 0–170, NaN otherwise. */
+function fact(n) {
+  if (!Number.isInteger(n) || n < 0 || n > 170) return NaN;
+  let f = 1;
+  for (let k = 2; k <= n; k++) f *= k;
+  return f;
+}
 /** The value of a parsed expression, or NaN when it is undefined there. Never throws. */
 export function evaluate(node, env = {}, { angle = "deg" } = {}) {
   const k = angle === "rad" ? 1 : RAD;
@@ -184,6 +232,14 @@ export function evaluate(node, env = {}, { angle = "deg" } = {}) {
       case "var": return n.n in env ? env[n.n] : NaN;
       case "const": return n.n === "pi" ? Math.PI : Math.E;
       case "neg": return -go(n.a);
+      case "post": { const a = go(n.a); return n.op === "%" ? a / 100 : fact(a); }
+      case "cnt": {
+        const N = go(n.a), r = go(n.b);
+        if (!Number.isInteger(N) || !Number.isInteger(r) || N < 0 || r < 0 || N > 170) return NaN;
+        if (r > N) return 0;
+        const perm = fact(N) / fact(N - r);
+        return Math.round(n.f === "P" ? perm : perm / fact(r));
+      }
       case "fn": {
         const a = go(n.a);
         switch (n.f) {
@@ -295,6 +351,8 @@ function html(n) {
     case "var": return `<i>${esc(n.n)}</i>`;
     case "const": return n.n === "pi" ? "π" : "<i>e</i>";
     case "neg": return `−${isSum(n.a) ? `(${html(n.a)})` : html(n.a)}`;
+    case "post": return `${n.a.t === "op" || n.a.t === "neg" ? `(${html(n.a)})` : html(n.a)}${n.op}`;
+    case "cnt": return `<sub>${html(n.a)}</sub>${n.f}<sub>${html(n.b)}</sub>`;
     case "fn":
       if (n.f === "sqrt") return `<span class="rad">√<span class="radicand">${html(n.a)}</span></span>`;
       if (n.f === "abs") return `|${html(n.a)}|`;
