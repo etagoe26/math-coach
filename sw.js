@@ -1,6 +1,6 @@
 // Offline support: cache the whole app on first visit. Network first (so updates show up right away),
 // falling back to the cache when the tablet is offline.
-const VERSION = "math-coach-v25";
+const VERSION = "math-coach-v26";
 const FILES = [
   "./", "index.html", "manifest.webmanifest", "css/styles.css",
   "js/app.js", "js/checker.js", "js/coach.js", "js/hints8.js", "js/gen8.js", "js/adapt.js", "js/install.js", "js/quiz.js", "js/content.js", "js/figures.js", "js/format.js", "js/foundations.js",

@@ -25,13 +25,13 @@ import { openEditor, newPage, PAGE_TYPES, mySubjects } from "./notebook.js";
 import { photoExtras } from "./photos.js";
 import { runReview } from "./nbsession.js";
 import { isLanguage, cardsFromPages, pruneCards, todaysCards, rate, readyCount, summaryText, finishCandidate, reviewsInMonth } from "./nbreview.js";
-import { shelves, topicsOf, topicSuggestions, pageTopic, inTopic, same, folderHash, readFolder, cleanSubjectName, canRemoveSubject, COLORS as SUBJECT_COLORS, EMOJIS, isNotebookMode, searchPages, highlight, sizeLabel, BACKUP_WARN, restorePlan, monthCounts } from "./nbcore.js";
+import { shelves, topicsOf, topicSuggestions, pageTopic, inTopic, same, folderHash, readFolder, cleanSubjectName, canRemoveSubject, COLORS as SUBJECT_COLORS, EMOJIS, isNotebookMode, searchPages, highlight, sizeLabel, BACKUP_WARN, restorePlan, monthCounts, unitNoteId } from "./nbcore.js";
 import { hasPin, verifyPin, clearPin, pinPad, createPinFlow } from "./lock.js";
 import { installCard, autoOffer } from "./install.js";
 import { OWL, greeting, nextStep, goalRing, badgeShelf, checkBadges, badgeToast, todayCount, DAILY_GOAL, BADGES } from "./coach.js";
 import {
   state, save, saveNow, streak, unitRec, recordSession, unitLevel, openMistakes, LEVEL_TEXT, pages,
-  today, home, kids, activeKid, switchKid, addKid, removeKid, exportAll, importAll, resetAll, kidState, log,
+  today, home, kids, activeKid, switchKid, addKid, removeKid, exportAll, importAll, resetAll, kidState, log, migrateUnitNotes,
 } from "./store.js";
 
 // Opened from the "My Notebook" home-screen shortcut (./?nb=1#/notebook): the Notebook mode.
@@ -381,7 +381,7 @@ function viewUnit(id, tab = "learn") {
     document.getElementById("startp").onclick = () => startUnitPractice(u, body);
     document.getElementById("startwb")?.addEventListener("click", () => startUnitPractice(u, body, true));
   } else {
-    openEditor(body, `unit-${id}`, { type: "cornell", subject: "Math", title: `${unitPath(u)}: ${u.title}`, topic: u.title }, { extras: photoExtras }).then((h) => { current = h; });
+    openEditor(body, unitNoteId(id, home.active), { type: "cornell", subject: "Math", title: `${unitPath(u)}: ${u.title}`, topic: u.title }, { extras: photoExtras }).then((h) => { current = h; });
   }
 }
 
@@ -1371,9 +1371,14 @@ function routeInner() {
 }
 window.addEventListener("hashchange", route);
 checkUnlocks(); // e.g. a backup from before v17 restored with Grade 8 already done
-route();
-if (!NB) autoOffer("Math Coach", "mathcoach"); // pops up "Put Math Coach on the home screen" when opened in the browser
-window.__mcReady = true; // the start-up safety net in index.html can stand down
+// Give each child their own unit-notes pages (before v26 they shared one) before any screen opens a page.
+// The wait is capped so a stuck database never keeps the app from starting.
+Promise.race([migrateUnitNotes().catch((e) => console.warn("unit notes move failed", e)), new Promise((r) => setTimeout(r, 3000))])
+  .then(() => {
+    route();
+    if (!NB) autoOffer("Math Coach", "mathcoach"); // pops up "Put Math Coach on the home screen" when opened in the browser
+    window.__mcReady = true; // the start-up safety net in index.html can stand down
+  });
 
 // Ask Chrome to keep this app's data even when the tablet is low on space: progress lives only here.
 (async () => {

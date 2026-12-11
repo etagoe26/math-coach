@@ -44,6 +44,24 @@ export function pageTopic(p) {
   }
   return "";
 }
+
+/** The id of one child's notes for a Math unit. Each child has their own page, so two children never share one. */
+export const unitNoteId = (unitId, kidId) => `unit-${unitId}~${kidId}`;
+/** Unit-notes pages saved before v26 used "unit-<unit>" for every child. Each one moves to its owner's id,
+ *  unless a page already has that id. Pages saved before profiles belong to the first child ("p1"). */
+export function unitIdMoves(rawPages) {
+  const ids = new Set(rawPages.map((p) => p.id));
+  return rawPages
+    .filter((p) => /^unit-[^~]+$/.test(String(p.id || "")))
+    .map((p) => { const owner = p.owner || "p1"; return { from: p.id, to: unitNoteId(p.id.slice(5), owner), owner }; })
+    .filter((m) => !ids.has(m.to));
+}
+/** Review card ids start with "<page id>:". Move a renamed page's schedules to its new id (returns a new object). */
+export function renameCardKeys(cards, from, to) {
+  const out = {};
+  for (const [k, v] of Object.entries(cards || {})) out[k.startsWith(from + ":") ? to + k.slice(from.length) : k] = v;
+  return out;
+}
 const subjOf = (p) => p.subject || "Other";
 export const same = (a, b) => key(a) === key(b);
 

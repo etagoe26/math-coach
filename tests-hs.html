@@ -1174,6 +1174,32 @@ await section("manifest", async () => {
     "manifest: My Notebook shortcut");
 });
 
+// ------------------------------------------------------------------ unit notes belong to one child
+await section("unit notes per child", async () => {
+  const N = await import("./js/nbcore.js");
+  const a = N.unitNoteId("g8u3", "p1"), b = N.unitNoteId("g8u3", "pmx12ab");
+  log(a === "unit-g8u3~p1" && b === "unit-g8u3~pmx12ab" && a !== b
+    && N.pageTopic({ id: b, subject: "Math", title: "Grade 8 Unit 3: Linear relations" }) === "Linear relations",
+    "nbcore: each child gets their own unit-notes page");
+  const raw = [
+    { id: "unit-g8u3", owner: "pk2", title: "x" },
+    { id: "unit-g9u1", title: "old, before profiles" },
+    { id: "unit-g8u4~p1", owner: "p1" },
+    { id: "unit-g8u5", owner: "p1" }, { id: "unit-g8u5~p1", owner: "p1" },
+    { id: "abc", owner: "p1" },
+  ];
+  const mv = N.unitIdMoves(raw);
+  log(mv.length === 2 && mv[0].from === "unit-g8u3" && mv[0].to === "unit-g8u3~pk2" && mv[0].owner === "pk2"
+    && mv[1].to === "unit-g9u1~p1" && mv[1].owner === "p1",
+    "nbcore: old unit-notes ids move to the owner's id (never onto a page that exists)");
+  const cards = { "unit-g8u3:cue:abc": { box: 2 }, "unit-g8u3:cue:def": { box: 1 }, "unit-g8u30:cue:x": { box: 4 }, "p9:vocab:r1:fwd": { box: 3 } };
+  const rc = N.renameCardKeys(cards, "unit-g8u3", "unit-g8u3~pk2");
+  log(rc["unit-g8u3~pk2:cue:abc"].box === 2 && rc["unit-g8u3~pk2:cue:def"].box === 1 && !rc["unit-g8u3:cue:abc"]
+    && rc["unit-g8u30:cue:x"].box === 4 && rc["p9:vocab:r1:fwd"].box === 3 && Object.keys(rc).length === 4
+    && cards["unit-g8u3:cue:abc"].box === 2,
+    "nbcore: review schedules follow the renamed page");
+});
+
 // ------------------------------------------------------------------ notebook (pure logic in nbcore.js)
 await section("notebook", async () => {
   const N = await import("./js/nbcore.js");

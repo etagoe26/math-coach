@@ -3,7 +3,7 @@
 // One tablet can hold several children ("profiles"). The household record lists them and holds the
 // parent PIN; each child's progress has its own key. The first child keeps the original key, so
 // progress saved before profiles existed is picked up as it is.
-import { restorePlan } from "./nbcore.js";
+import { restorePlan, unitIdMoves, renameCardKeys } from "./nbcore.js";
 const KEY = "mathcoach.v1";
 const HOME_KEY = "mathcoach.home";
 const keyFor = (id) => (id === "p1" ? KEY : `${KEY}.${id}`);
@@ -154,6 +154,7 @@ export async function importAll(data) {
     await pages.clear();
     for (const p of data.pages || []) await pages.put({ ...p, owner: home.active });
   }
+  await migrateUnitNotes();
 }
 /** Erase every child, the PINs and all notebook pages. */
 export async function resetAll() {
@@ -304,6 +305,33 @@ export const photoStore = {
   allStrict: () => tx("readonly", (s) => s.getAll(), PHOTOS),
   clearAll: () => tx("readwrite", (s) => s.clear(), PHOTOS).catch(() => {}),
 };
+
+/** Before v26 every child's notes for a Math unit shared the page id "unit-<unit>", so a second child's notes
+ *  overwrote the first child's. Move each such page to its owner's own id, with its review schedules and photos.
+ *  Safe to run again: pages already moved are left alone. Runs at start and after restoring a backup. */
+export async function migrateUnitNotes() {
+  const moves = unitIdMoves(await rawPages());
+  if (!moves.length) return 0;
+  for (const m of moves) {
+    const p = await safe(() => tx("readonly", (s) => s.get(m.from)), () => lsPages()[m.from]);
+    if (!p) continue;
+    await pages.put({ ...p, id: m.to, owner: m.owner }); // the copy first, so nothing is lost if this stops halfway
+    await pages.del(m.from);
+  }
+  for (const k of home.kids) {
+    const mine = moves.filter((m) => m.owner === k.id);
+    if (!mine.length) continue;
+    const s = k.id === home.active ? state : readKid(k.id);
+    let cards = s.notebook.cards;
+    for (const m of mine) cards = renameCardKeys(cards, m.from, m.to);
+    s.notebook.cards = cards;
+    if (k.id === home.active) saveNow();
+    else try { localStorage.setItem(keyFor(k.id), JSON.stringify(s)); } catch (e) { console.warn("save failed", e); }
+  }
+  const to = Object.fromEntries(moves.map((m) => [m.from, m.to]));
+  for (const ph of await photoStore.all()) if (to[ph.page]) await photoStore.put({ ...ph, page: to[ph.page] });
+  return moves.length;
+}
 export const photosAvailable = () => db().then(() => true, () => false);
 
 // ------------------------------------------------------------------ activity log (IndexedDB)
