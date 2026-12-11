@@ -425,3 +425,30 @@ body.nb-mode #streak { display: none; }
 .find-hit mark { background: #fff1a8; border-radius: 3px; padding: 0 1px; }
 body.nb-mode.locked .nb-tabs { display: none; }
 .photos > [data-act="addphoto"] { align-self: flex-start; }
+/* Vocabulary pages */
+.vocab { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; margin: 8px 0; }
+.vocab th { text-align: left; font-size: .85rem; color: var(--muted); padding: 8px; background: #f4f7fb; }
+.vocab td { padding: 4px; border-top: 1px solid var(--line); }
+.vocab input { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; min-height: 42px; }
+@media (max-width: 700px) {
+  .vocab thead { display: none; }
+  .vocab tr { display: block; border-top: 2px solid var(--line); padding: 6px 0; }
+  .vocab td { display: block; border: 0; }
+  .vocab td[data-label]::before { content: attr(data-label); display: block; font-size: .8rem; color: var(--muted); }
+}
+/* Notebook Review */
+.review-card { display: flex; gap: 12px; align-items: center; text-decoration: none; color: var(--ink); border-left: 8px solid #1e9e6a; }
+.review-card .ic { font-size: 1.8rem; }
+.review-card small { display: block; color: var(--muted); }
+.finish-card { border-left: 8px solid #e0a800; }
+.rv-card { border-top: 6px solid var(--c, #6b7280); }
+.rv-head { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; }
+.rv-prompt { font-size: 1.5rem; font-weight: 700; margin: 6px 0 14px; white-space: pre-wrap; }
+.rv-pad .rv-type { width: 100%; font: inherit; }
+.rv-other { font-size: 1.4rem; font-weight: 700; color: #1e7a52; margin: 6px 0; }
+.rv-notes { max-height: 55vh; overflow: auto; border-radius: 10px; border: 1px solid var(--line); }
+.rv-notes canvas { pointer-events: none; }
+.rv-typed { white-space: pre-wrap; }
+.rv-rate { margin-bottom: 12px; }
+.rv-rate .btn { min-width: 120px; }
+.rv-sum { font-size: 1.25rem; }

@@ -23,6 +23,8 @@ import { runPractice } from "./practice.js";
 import { conferenceReport, reportText } from "./report.js";
 import { openEditor, newPage, PAGE_TYPES, mySubjects } from "./notebook.js";
 import { photoExtras } from "./photos.js";
+import { runReview } from "./nbsession.js";
+import { isLanguage, cardsFromPages, pruneCards, todaysCards, rate, readyCount, summaryText, finishCandidate, reviewsInMonth } from "./nbreview.js";
 import { shelves, topicsOf, topicSuggestions, pageTopic, inTopic, same, folderHash, readFolder, cleanSubjectName, canRemoveSubject, COLORS as SUBJECT_COLORS, EMOJIS, isNotebookMode, searchPages, highlight, sizeLabel, BACKUP_WARN, restorePlan, monthCounts } from "./nbcore.js";
 import { hasPin, verifyPin, clearPin, pinPad, createPinFlow } from "./lock.js";
 import { installCard, autoOffer } from "./install.js";
@@ -42,7 +44,7 @@ if (NB) {
   brand.insertAdjacentHTML("afterend", `<a class="mc-link" href="./#/">Math Coach ›</a>`);
 }
 // The only screens in Notebook mode: no lessons, practice or tests there.
-const NB_ROUTES = new Set(["notebook", "note", "find", "parent"]);
+const NB_ROUTES = new Set(["notebook", "note", "find", "nbreview", "parent"]);
 
 // Every unit the app has; openAll() is the ones she can use now (high-school courses stay locked
 // until the course before is done: see paths.js).
@@ -626,6 +628,7 @@ const howToNotes = () => `<details class="howto card"><summary>\u{1F4A1} How to 
     <p><b>During:</b> short phrases, not sentences. Copy every example. Draw diagrams. Put a ? next to anything confusing.</p>
     <p><b>After (5 min, same day):</b> add questions and key words in the cue column, write a 2-3 sentence summary, then quiz yourself by covering your notes.</p>
     <p><b>Test yourself:</b> cover your notes and say or write the answer before you look. That beats rereading.</p>
+    <p><b>Review:</b> each cue line and vocabulary word becomes a card. A few minutes a day, spread over days, works better than one long session.</p>
     <p><b>Colours:</b> pick 3 and stick to them: one for key words, one for examples, one for questions.</p>
     <p><b>Photos:</b> a photo of the board helps only if you write what it shows, in your own words.</p>
     <p class="muted">Grown-ups can see how many pages you write, not what you write.</p>
@@ -640,12 +643,19 @@ async function viewNotebook(parts = []) {
   const all = (await pages.all()).sort(newestFirst);
   const subs = mySubjects(all);
   const flagged = all.filter((p) => p.flag);
+  const nb = state.notebook, ready = readyCount(cardsFromPages(all), nb.cards || {}, today());
+  const fin = finishCandidate(all, today(), nb.finishDismissed);
   setView(`<h1 class="page-title">My Notebook</h1>
     <div class="row wrap nb-top">
       <button class="btn primary big-btn" id="todayclass">✏️ Today's class</button>
       <form class="nb-search" id="nbsearch"><input type="search" name="q" placeholder="\u{1F50E} Search my notes" aria-label="Search my notes"></form>
     </div>
     <div id="tc"></div>
+    ${ready ? `<a class="card review-card" href="#/nbreview"><span class="ic">\u{1F501}</span><span><b>Review: ${plural(ready, "card")} ready</b>
+      <small>A few minutes of testing yourself from your own notes.</small></span></a>` : ""}
+    ${fin ? `<div class="card finish-card"><p><b>Finish this page (5 min):</b> add 3 questions and a 2-sentence summary.</p>
+      <p class="muted small">${esc(fin.title || pageTopic(fin) || "Today's page")}</p>
+      <div class="row wrap"><a class="btn primary" href="#/note/${encodeURIComponent(fin.id)}">Open the page</a><button class="btn ghost" data-notnow>Not now</button></div></div>` : ""}
     ${flagged.length ? `<details class="card flag-card"><summary>❓ To ask my teacher (${flagged.length})</summary>${noteGrid(flagged)}</details>` : ""}
     <div class="shelf-grid">${shelves(all, subs).map((s) => `<a class="shelf" href="${folderHash(s.name)}" style="--c:${esc(s.color)}">
       <span class="ic">${s.emoji}</span><b>${esc(s.name)}</b><small>${s.count ? `${plural(s.count, "page")} · ${plural(s.topics, "topic")}` : "Empty"}</small></a>`).join("")}</div>
@@ -656,6 +666,11 @@ async function viewNotebook(parts = []) {
     location.hash = `#/find?q=${encodeURIComponent(e.target.q.value.trim())}`;
   };
   document.getElementById("todayclass").onclick = () => todaysClass(all, subs);
+  main.querySelector("[data-notnow]")?.addEventListener("click", () => {
+    state.notebook = { ...state.notebook, finishDismissed: today() };
+    save();
+    viewNotebook(["notebook"]);
+  });
 }
 
 // "Today's class": pick a subject (most recent first) and a topic, and a dated Cornell page opens.
@@ -670,17 +685,23 @@ function todaysClass(all, subs) {
     <div class="chips">${order.map((s) => `<button class="chip" data-s="${esc(s.name)}">${s.emoji} ${esc(s.name)}</button>`).join("")}</div>
     <label class="eyebrow" for="tctopic">Topic</label>
     <input id="tctopic" class="note-topic" list="tc-topics" placeholder="e.g. Verbs, Cells, Chapter 3"><datalist id="tc-topics"></datalist>
-    <div class="row"><button class="btn primary" id="tcgo">Start page →</button></div></div>`;
+    <div class="row wrap" id="tcbtns"></div></div>`;
   const pick = (n) => {
     subject = n;
     host.querySelectorAll("[data-s]").forEach((b) => b.classList.toggle("on", b.dataset.s === n));
     host.querySelector("#tc-topics").innerHTML = topicSuggestions(all, n).map((t) => `<option value="${esc(t)}">`).join("");
+    // Language subjects get a vocabulary page first.
+    host.querySelector("#tcbtns").innerHTML = isLanguage(n)
+      ? `<button class="btn primary" data-go="vocab">\u{1F5E3}️ Start vocabulary page</button><button class="btn ghost" data-go="cornell">Start Cornell page</button>`
+      : `<button class="btn primary" data-go="cornell">Start page →</button>`;
   };
   pick(subject);
   host.querySelectorAll("[data-s]").forEach((b) => b.onclick = () => pick(b.dataset.s));
-  host.querySelector("#tcgo").onclick = async () => {
+  host.querySelector("#tcbtns").onclick = async (e) => {
+    const go = e.target.closest("[data-go]");
+    if (!go) return;
     const topic = host.querySelector("#tctopic").value.trim().replace(/\s+/g, " ");
-    const p = newPage({ type: "cornell", subject, topic, title: `${topic || subject} · ${today()}` });
+    const p = newPage({ type: go.dataset.go, subject, topic, title: `${topic || subject} · ${today()}` });
     await pages.put(p);
     location.hash = `#/note/${encodeURIComponent(p.id)}`;
   };
@@ -771,6 +792,36 @@ async function viewSubjects(msg = "") {
     store(list.map(({ name, color, emoji }) => ({ name, color, emoji })));
     location.hash = "#/notebook";
   };
+}
+
+// Notebook Review: today's cards from her cue lines and vocabulary rows (spaced, mixed across subjects, at most 15).
+async function viewNbReview() {
+  setNav("nbreview");
+  const all = await pages.all(), today_ = today();
+  const cards = cardsFromPages(all);
+  state.notebook = { ...state.notebook, cards: pruneCards(state.notebook.cards, cards) };
+  save();
+  const list = todaysCards(cards, state.notebook.cards, today_);
+  const back = NB ? "" : `<a class="back" href="#/notebook">← Notebook</a>`;
+  if (!list.length) {
+    setView(`${back}<h1 class="page-title">\u{1F501} Review</h1>
+      <div class="card soon"><p>Nothing to review right now. Cards from today's notes are ready tomorrow.</p>
+      <p class="small">Each line in a cue column and each word on a vocabulary page becomes a card.</p></div>`, "Review - My Notebook");
+    return;
+  }
+  setView(`${back}<h1 class="page-title">\u{1F501} Review</h1><div id="rv"></div>`, "Review - My Notebook");
+  current = runReview(document.getElementById("rv"), {
+    cards: list, pages: all, subjects: mySubjects(all),
+    onRate: (c, r) => {
+      state.notebook = { ...state.notebook, cards: { ...state.notebook.cards, [c.id]: rate(state.notebook.cards[c.id], r, today_) } };
+      save();
+    },
+    onDone: (results) => {
+      document.getElementById("rv").innerHTML = `<div class="card rv-done center-text"><div class="big">\u{1F33F}</div>
+        <p class="rv-sum">${esc(summaryText(results, state.notebook.cards, today_))}</p>
+        <a class="btn primary" href="#/notebook">Back to my notebook</a></div>`;
+    },
+  });
 }
 
 // Search across her pages (typed text only: handwriting can't be searched without OCR, which we don't do).
@@ -1231,7 +1282,8 @@ function viewParentArea() {
     if (!el) return;
     const mc = monthCounts(list, today().slice(0, 7)), photos = list.reduce((n, p) => n + (p.photos || []).length, 0);
     el.innerHTML = `<b>This month:</b> ${mc.length ? mc.map((x) => `${esc(x.subject)} ${x.n}`).join(" · ") : "No pages yet this month."}<br>
-      <b>All pages:</b> ${list.length} · <b>Photos:</b> ${photos}`;
+      <b>All pages:</b> ${list.length} · <b>Photos:</b> ${photos}<br>
+      <b>Review this month:</b> ${plural(reviewsInMonth(state.notebook?.cards, today().slice(0, 7)), "card")}`;
   }).catch(() => {});
   // How big the backup file is (photos make it grow). Over 50 MB, offer a notes-only backup too.
   exportAll().then((data) => {
@@ -1304,6 +1356,7 @@ function routeInner() {
   if (hasPin("child") && !childUnlocked) return viewChildLock();
   if (NB && !NB_ROUTES.has(a)) { location.hash = "#/notebook"; return; }
   if (a === "find") return viewFind();
+  if (a === "nbreview") return viewNbReview();
   if (a === "parent") return viewParent();
   if (a === "u") return viewUnit(b, c);
   if (a === "locked") return viewLocked(b);

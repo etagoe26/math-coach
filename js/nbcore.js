@@ -32,6 +32,7 @@ export const pageDefaults = (p = {}) => ({
   topic: typeof p.topic === "string" ? p.topic : "",
   flag: !!p.flag,
   photos: Array.isArray(p.photos) ? p.photos : [],
+  vocab: Array.isArray(p.vocab) ? p.vocab : [],
 });
 
 /** A page's topic. Notes taken in a Math unit use the unit name ("Grade 8 Unit 3: Linear relations"). */
@@ -106,6 +107,7 @@ export const fold = (s) => String(s || "").replace(/œ/gi, "oe").replace(/æ/gi,
 
 function fieldsOf(p) {
   return [["title", p.title], ["topic", pageTopic(p)], ["cue", p.cue], ["summary", p.summary], ["typed", p.typed],
+    ...(Array.isArray(p.vocab) ? p.vocab : []).map((r) => ["vocab", [r.word, r.meaning, r.example, r.note].map((x) => String(x || "").trim()).filter(Boolean).join(" — ")]),
     ...(Array.isArray(p.photos) ? p.photos : []).map((ph) => ["caption", ph.caption]), ["subject", p.subject]]
     .filter(([, v]) => v && String(v).trim());
 }

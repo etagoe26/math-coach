@@ -97,7 +97,9 @@ Grade 9 shows on Home as a locked tile with how many Grade 8 units are done. It 
 - Math Coach's Notebook works for **every subject**, not just maths: French, Science, History and the rest each get a shelf, with topic folders inside.
 - **Put My Notebook on the home screen:** install Math Coach first, then **press and hold the Math Coach icon** and **drag "My Notebook"** onto the home screen. It opens straight into the Notebook, with no maths lessons on those screens.
 - Pages can be handwritten with the S Pen, typed, or include a photo of the board (with a line saying what it shows).
-- The **Grown-ups area** shows counts only (pages per subject this month, photos, backup size), not what is written.
+- **Vocabulary pages** (for French and other languages) hold word · meaning · example · note rows.
+- **Review** turns each question in a cue column and each vocabulary word into a card for a few minutes of self-testing a day, spaced over days. The answer is written first, then checked. There are no points or streaks.
+- The **Grown-ups area** shows counts only (pages per subject this month, photos, review cards this month, backup size), not what is written.
 - Photos make backups bigger. Over 50 MB, the Grown-ups area also offers **Back up notes only (no photos)**; restoring that file keeps the photos already on the tablet.
 
 ### Using the S Pen
