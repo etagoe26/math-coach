@@ -3,6 +3,7 @@
 // One tablet can hold several children ("profiles"). The household record lists them and holds the
 // parent PIN; each child's progress has its own key. The first child keeps the original key, so
 // progress saved before profiles existed is picked up as it is.
+import { restorePlan } from "./nbcore.js";
 const KEY = "mathcoach.v1";
 const HOME_KEY = "mathcoach.home";
 const keyFor = (id) => (id === "p1" ? KEY : `${KEY}.${id}`);
@@ -15,12 +16,14 @@ const fresh = () => ({
   v: 1, name: "", created: today(), placement: null, units: {}, mistakes: {}, days: [], lock: null, tests: [], unlocked: {},
   settings: { fingerDraws: true, penSeen: false, lastBackup: null, persisted: false },
   coach: freshCoach(),
+  notebook: { subjects: [] }, // her own subjects (name, colour, emoji); empty = the default list
 });
 // Coach Owl's memory: answers per day (for the daily goal), best run of correct answers,
 // "fixed it on the second try" count, mistakes fixed, and badges earned (id -> date).
 const freshCoach = () => ({ byDay: {}, bestRun: 0, retries: 0, fixed: 0, correct: 0, badges: {} });
 
-const normalize = (s) => ({ ...fresh(), ...s, unlocked: { ...(s.unlocked || {}) }, settings: { ...fresh().settings, ...(s.settings || {}) }, coach: { ...freshCoach(), ...(s.coach || {}) } });
+const normalize = (s) => ({ ...fresh(), ...s, unlocked: { ...(s.unlocked || {}) }, settings: { ...fresh().settings, ...(s.settings || {}) }, coach: { ...freshCoach(), ...(s.coach || {}) },
+  notebook: { subjects: [], ...(s.notebook || {}) } });
 
 function readKid(id) {
   try {
@@ -109,15 +112,24 @@ export async function removeKid(id) {
   localStorage.removeItem(keyFor(id));
   saveHome();
   for (const p of await rawPages()) if (ownerOf(p) === id) await pages.del(p.id);
+  for (const ph of await photoStore.all()) if (ph.owner === id) await photoStore.del(ph.id);
   await log.clearKid(id);
   return true;
 }
 
-/** Everything on the tablet, for a backup file: the household, every child, every notebook page. */
-export async function exportAll() {
+/** Everything on the tablet, for a backup file: the household, every child, every notebook page and photo.
+ *  notesOnly leaves the photos out (the file then has no `photos` key, so restoring it keeps the tablet's photos). */
+export async function exportAll({ notesOnly = false } = {}) {
   saveNow();
   const all = Object.fromEntries(home.kids.map((k) => [k.id, k.id === home.active ? state : readKid(k.id)]));
-  return { app: "math-coach", version: 2, exported: new Date().toISOString(), home, kids: all, pages: await rawPages(), log: await log.all() };
+  const out = { app: "math-coach", version: 2, exported: new Date().toISOString(), home, kids: all, pages: await rawPages(), log: await log.all() };
+  if (!notesOnly) {
+    try { out.photos = await photoStore.allStrict(); } catch (err) {
+      if (await photosAvailable()) throw new Error("The photos couldn't be read, so no backup was saved. Restart the tablet and try again.");
+      // No IndexedDB at all (photos switched off): there are no photos to save; leave the key out so a restore keeps any.
+    }
+  }
+  return out;
 }
 /** Restore a backup file. Version 2 holds every child; version 1 (before profiles) holds one child. */
 export async function importAll(data) {
@@ -131,6 +143,10 @@ export async function importAll(data) {
     for (const p of data.pages || []) await pages.put(p);
     await log.clear();
     await log.putAll(data.log || []);
+    if (restorePlan(data).photos === "replace") {
+      await photoStore.clearAll();
+      for (const ph of data.photos) await photoStore.put(ph);
+    }
   } else {
     replaceState(data.state);
     await pages.clear();
@@ -145,6 +161,7 @@ export async function resetAll() {
   saveNow();
   await clearAllPages();
   await log.clear();
+  await photoStore.clearAll();
 }
 
 export function markDay() {
@@ -213,18 +230,31 @@ export const openMistakes = () =>
   Object.entries(state.mistakes).filter(([, m]) => !m.fixed).map(([key, m]) => ({ ...m, key }));
 
 // ------------------------------------------------------------------ notebook pages (IndexedDB)
-const DB = "mathcoach", STORE = "pages", LOG = "log", FALLBACK = "mathcoach.pages", LOG_FALLBACK = "mathcoach.log";
+const DB = "mathcoach", STORE = "pages", LOG = "log", PHOTOS = "photos", FALLBACK = "mathcoach.pages", LOG_FALLBACK = "mathcoach.log";
 let dbp;
-function db() {
-  return (dbp ||= new Promise((res, rej) => {
-    const r = indexedDB.open(DB, 2);
-    r.onupgradeneeded = () => {
+/** Open an IndexedDB database without ever hanging silently on an upgrade:
+ *  - this copy closes and reloads (to get the new app) when a newer copy needs to upgrade the database;
+ *  - if an older copy in another tab still blocks our upgrade, we say so once and keep waiting for it to close.
+ *  (Rejecting instead would push pages into the localStorage fallback and split her notebook in two.) */
+export function openDB(name, version, upgrade, { onBlocked = () => alert(BLOCKED_MSG), onNewer = () => location.reload() } = {}) {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(name, version);
+    r.onupgradeneeded = () => upgrade(r.result);
+    r.onblocked = () => onBlocked();
+    r.onsuccess = () => {
       const d = r.result;
-      if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE, { keyPath: "id" });
-      if (!d.objectStoreNames.contains(LOG)) d.createObjectStore(LOG, { keyPath: "id" }).createIndex("kd", ["kid", "d"]);
+      d.onversionchange = () => { d.close(); onNewer(); };
+      res(d);
     };
-    r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
+  });
+}
+const BLOCKED_MSG = "Math Coach is also open in another tab or window. Close the other one so your notebook can finish updating.";
+function db() {
+  return (dbp ||= openDB(DB, 3, (d) => {
+    if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE, { keyPath: "id" });
+    if (!d.objectStoreNames.contains(LOG)) d.createObjectStore(LOG, { keyPath: "id" }).createIndex("kd", ["kid", "d"]);
+    if (!d.objectStoreNames.contains(PHOTOS)) d.createObjectStore(PHOTOS, { keyPath: "id" }); // v3: notebook photos
   }));
 }
 async function tx(mode, fn, store = STORE) {
@@ -259,6 +289,20 @@ export const pages = {
   /** Delete the active child's pages only. */
   clear: async () => { for (const p of await pages.all()) await pages.del(p.id); },
 };
+
+// ------------------------------------------------------------------ notebook photos (IndexedDB only)
+// One record per photo: { id, owner, page, data: JPEG data URL }. The page keeps { id, w, h, caption }.
+// localStorage is far too small for photos, so without IndexedDB photos are switched off.
+export const photoStore = {
+  put: (rec) => tx("readwrite", (s) => s.put({ owner: home.active, ...rec }), PHOTOS),
+  get: (id) => tx("readonly", (s) => s.get(id), PHOTOS).catch(() => undefined),
+  del: (id) => tx("readwrite", (s) => s.delete(id), PHOTOS).catch(() => {}),
+  /** Every child's photos. allStrict fails if they can't be read (backups use it, so a backup never silently drops photos). */
+  all: () => tx("readonly", (s) => s.getAll(), PHOTOS).catch(() => []),
+  allStrict: () => tx("readonly", (s) => s.getAll(), PHOTOS),
+  clearAll: () => tx("readwrite", (s) => s.clear(), PHOTOS).catch(() => {}),
+};
+export const photosAvailable = () => db().then(() => true, () => false);
 
 // ------------------------------------------------------------------ activity log (IndexedDB)
 // One entry per answered question: { id: "<session>:<n>", sid, kid, d, ts, t0, kind, title, mode,

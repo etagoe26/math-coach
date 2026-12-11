@@ -1,34 +1,48 @@
-// Notebook pages: Cornell notes (cue column + handwriting + summary), blank pages and graph paper.
-import { pages, today } from "./store.js";
+// Notebook pages: Cornell notes (cue column + handwriting + summary), typed pages, blank, graph and dot paper.
+// Every page has a subject and a topic, an "Ask my teacher" flag, and optional photos with captions.
+import { pages, today, state } from "./store.js";
 import { InkCanvas, inkToolbar } from "./ink.js";
 import { esc } from "./format.js";
+import { subjectList, pageDefaults, topicSuggestions, pageTopic } from "./nbcore.js";
 
-export const SUBJECTS = ["Math", "Science", "English", "French", "History", "Geography", "Other"];
 export const PAGE_TYPES = {
   cornell: { label: "Cornell notes", icon: "\u{1F4D3}", bg: "lines" },
+  typed: { label: "Typed page", icon: "⌨️", bg: "none" },
   blank: { label: "Blank page", icon: "\u{1F4C4}", bg: "none" },
   graph: { label: "Graph paper", icon: "\u{1F4D0}", bg: "grid" },
+  dots: { label: "Dot paper", icon: "⚫", bg: "dots" },
 };
+/** Her subjects (or the defaults), plus any subject the given pages use. */
+export const mySubjects = (pageList = []) => subjectList(state.notebook?.subjects, pageList);
 
-export function newPage({ id, type = "cornell", subject = "Math", title = "" } = {}) {
+export function newPage({ id, type = "cornell", subject = "Math", title = "", topic = "" } = {}) {
   const now = Date.now();
   return {
     id: id || "p" + now.toString(36) + Math.random().toString(36).slice(2, 6),
-    type, subject, title, date: today(), cue: "", summary: "", typed: "", strokes: [],
-    height: type === "cornell" ? 1300 : 1500, created: now, updated: now,
+    type, subject, title, topic, flag: false, photos: [], date: today(), cue: "", summary: "", typed: "", strokes: [],
+    height: type === "cornell" ? 1300 : type === "typed" ? 700 : 1500, created: now, updated: now,
   };
 }
 
 /** Render the editor for a page into host. Creates the page from `defaults` if it doesn't exist yet. */
-export async function openEditor(host, id, defaults = {}, { onDelete, lockTitle = false } = {}) {
-  let page = (await pages.get(id)) || newPage({ id, ...defaults });
+export async function openEditor(host, id, defaults = {}, { onDelete, lockTitle = false, extras } = {}) {
+  const stored = await pages.get(id);
+  let page = stored || newPage({ id, ...defaults });
+  page = { ...page, ...pageDefaults(page) };
+  if (!page.topic && pageTopic(page)) page.topic = pageTopic(page); // unit notes: the unit name is the topic
   const t = PAGE_TYPES[page.type] || PAGE_TYPES.cornell;
+  const all = await pages.all();
+  const subjects = mySubjects([page]);
+  const typedMain = page.type === "typed";
   host.innerHTML = `
     <div class="note-editor">
       <div class="note-head">
-        <input class="note-title" placeholder="Page title (topic)" value="${esc(page.title)}" ${lockTitle ? "readonly" : ""}>
-        <select class="note-subject">${SUBJECTS.map((s) => `<option ${s === page.subject ? "selected" : ""}>${s}</option>`).join("")}</select>
+        <input class="note-title" placeholder="Page title" value="${esc(page.title)}" ${lockTitle ? "readonly" : ""}>
+        <select class="note-subject" aria-label="Subject">${subjects.map((s) => `<option value="${esc(s.name)}" ${s.name === page.subject ? "selected" : ""}>${s.emoji} ${esc(s.name)}</option>`).join("")}</select>
+        <input class="note-topic" list="topic-list" placeholder="Topic (e.g. Verbs)" aria-label="Topic" value="${esc(page.topic)}">
+        <datalist id="topic-list"></datalist>
         <span class="note-date">${esc(page.date)}</span>
+        <button class="btn ghost small flag-btn" data-act="flag" aria-pressed="${page.flag}">❓ Ask my teacher</button>
         <span class="saved muted">Saved ✓</span>
       </div>
       <div class="ink-toolbar-host sticky"></div>
@@ -46,17 +60,27 @@ export async function openEditor(host, id, defaults = {}, { onDelete, lockTitle 
         <div class="summary-box">
           <div class="eyebrow green">Summary: in my own words (2-3 sentences)</div>
           <textarea class="summary lined" rows="3" placeholder="What was this lesson about?">${esc(page.summary)}</textarea>
-        </div>` : `<div class="ink-host full"></div>`}
-      <details class="typed-box" ${page.typed ? "open" : ""}>
+        </div>` : typedMain ? `
+        <div class="typed-main">
+          <textarea class="typed lined" rows="14" placeholder="In your own words: short phrases, not copying">${esc(page.typed)}</textarea>
+        </div>
+        <div class="eyebrow">Sketches</div>
+        <div class="ink-host full"></div>` : `<div class="ink-host full"></div>`}
+      ${typedMain ? "" : `<details class="typed-box" ${page.typed ? "open" : ""}>
         <summary>⌨️ Typed notes (optional)</summary>
-        <textarea class="typed lined" rows="5" placeholder="Prefer typing? Write here.">${esc(page.typed)}</textarea>
-      </details>
+        <textarea class="typed lined" rows="5" placeholder="In your own words: short phrases, not copying">${esc(page.typed)}</textarea>
+      </details>`}
+      <div class="photos-host"></div>
       <div class="row between">
         <button class="btn ghost" data-act="space">➕ More space</button>
         ${onDelete ? `<button class="btn danger ghost" data-act="delete">Delete page</button>` : ""}
       </div>
     </div>`;
 
+  const fillTopics = () => {
+    host.querySelector("#topic-list").innerHTML = topicSuggestions(all, page.subject).map((x) => `<option value="${esc(x)}">`).join("");
+  };
+  fillTopics();
   const savedEl = host.querySelector(".saved");
   let timer;
   const persist = () => {
@@ -78,17 +102,27 @@ export async function openEditor(host, id, defaults = {}, { onDelete, lockTitle 
     if (el) el.addEventListener("input", () => { page[field] = el.value; persist(); });
   };
   bindText(".note-title", "title");
+  bindText(".note-topic", "topic");
   bindText(".cue", "cue");
   bindText(".summary", "summary");
   bindText(".typed", "typed");
-  host.querySelector(".note-subject").addEventListener("change", (e) => { page.subject = e.target.value; persist(); });
+  host.querySelector(".note-subject").addEventListener("change", (e) => { page.subject = e.target.value; fillTopics(); persist(); });
+  const flagBtn = host.querySelector('[data-act="flag"]');
+  flagBtn.addEventListener("click", () => {
+    page.flag = !page.flag;
+    flagBtn.setAttribute("aria-pressed", String(page.flag));
+    persist();
+  });
   host.querySelector('[data-act="space"]').addEventListener("click", () => ink.addSpace());
   host.querySelector('[data-act="delete"]')?.addEventListener("click", async () => {
     if (!confirm("Delete this page? This can't be undone.")) return;
     clearTimeout(timer);
+    await extras?.onDeletePage?.(page);
     await pages.del(page.id);
     onDelete();
   });
-  if (!(await pages.get(page.id))) await pages.put(page);
+  // Photos (and anything else that edits the page) work on the same page object and save through persist.
+  extras?.mount?.(host.querySelector(".photos-host"), { get: () => page, set: (p) => { page = p; }, persist });
+  if (!stored) await pages.put(page);
   return { destroy: () => { ink.destroy(); } };
 }

@@ -39,7 +39,11 @@ A tablet math app for a Grade 8 student. It covers the foundations first, then G
   - **Test mode**: no hints and no marks until the end, a mix of warm-up, core and challenge questions, a Skip button,
     then a score, time, a score per topic, and every question with her answer, the right answer and how to solve it.
   - Topics take turns in random order with no repeats. Every topic's question maker makes far more than 40 different questions (`tests.html` checks at least 40). Missed questions go to My Mistakes; recent tests are listed on the tab.
-- **Notebook**: Cornell notes (cue column, handwriting area, summary), blank pages and graph paper.
+- **Notebook**: one place for notes in every subject. Cornell notes (cue column, handwriting area, summary), typed pages, blank pages, graph paper and dot paper.
+  - **My Notebook icon**: long-press Math Coach on the home screen and drag "My Notebook" out. It opens a Notebook-only mode (`./?nb=1#/notebook`) with its own tabs (Notebook, Search, All pages), no lessons, practice prompts or streaks, and a "Math Coach ›" link back.
+  - **Subjects and topics**: subject shelves that can be renamed and given a colour and cover emoji, then topic folders, then pages. "Today's class" starts a dated page in two taps. Math unit notes land on the Math shelf with the unit as the topic. A ❓ "Ask my teacher" flag collects confusing pages.
+  - **Photos** from the camera or gallery, shrunk on the tablet (1600 px, JPEG), each with a "What does this show?" caption box. Photos live in their own IndexedDB store and are included in backups.
+  - **Search** across titles, topics, cue columns, summaries, typed notes and photo captions, ignoring accents ("eleve" finds "élève"). Handwriting isn't searchable.
   - Works with finger or stylus. Once a stylus is used, fingers scroll instead of draw.
   - 5 pen colours, highlighter, eraser, undo.
   - Every unit has its own "My Notes" page.
@@ -112,7 +116,9 @@ For local testing only, `?dev=unlock` on localhost opens every grade for that pa
 | `js/content.js` | Grade 8 units (generated) |
 | `js/ink.js` | Handwriting canvas and toolbar |
 | `js/notebook.js` | Notebook page editor |
-| `js/store.js` | Progress (localStorage) and notebook pages (IndexedDB) |
+| `js/nbcore.js` | Notebook logic without screens: subjects, topic folders, search, photo sizes, backup plans, Grown-ups counts |
+| `js/photos.js` | Notebook photos: pick, shrink, caption |
+| `js/store.js` | Progress (localStorage), notebook pages and photos (IndexedDB) |
 | `js/expr.js` | Expression parser, evaluator, equivalence check and pretty preview |
 | `js/answers.js` | Grade 9+ marking: answer kinds and form rules |
 | `js/paths.js` | Course list and unlock rules (Level 3+ on every unit of the course before) |
