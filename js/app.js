@@ -21,7 +21,9 @@ import { plain } from "./checker.js";
 import { COUNTS, buildTest, spreadTopics, groupLog, dayList, quickRange, MODE_LABEL, addDays } from "./quiz.js";
 import { runPractice } from "./practice.js";
 import { conferenceReport, reportText } from "./report.js";
-import { openEditor, newPage, PAGE_TYPES, SUBJECTS } from "./notebook.js";
+import { openEditor, newPage, PAGE_TYPES, mySubjects } from "./notebook.js";
+import { photoExtras } from "./photos.js";
+import { shelves, topicsOf, topicSuggestions, pageTopic, inTopic, same, folderHash, readFolder, cleanSubjectName, canRemoveSubject, COLORS as SUBJECT_COLORS, EMOJIS, isNotebookMode, searchPages, highlight, sizeLabel, BACKUP_WARN, restorePlan, monthCounts } from "./nbcore.js";
 import { hasPin, verifyPin, clearPin, pinPad, createPinFlow } from "./lock.js";
 import { installCard, autoOffer } from "./install.js";
 import { OWL, greeting, nextStep, goalRing, badgeShelf, checkBadges, badgeToast, todayCount, DAILY_GOAL, BADGES } from "./coach.js";
@@ -29,6 +31,18 @@ import {
   state, save, saveNow, streak, unitRec, recordSession, unitLevel, openMistakes, LEVEL_TEXT, pages,
   today, home, kids, activeKid, switchKid, addKid, removeKid, exportAll, importAll, resetAll, kidState, log,
 } from "./store.js";
+
+// Opened from the "My Notebook" home-screen shortcut (./?nb=1#/notebook): the Notebook mode.
+const NB = isNotebookMode(location.search);
+if (NB) {
+  document.body.classList.add("nb-mode");
+  const brand = document.querySelector(".appbar .brand");
+  brand.href = "#/notebook";
+  brand.innerHTML = "\u{1F4D3} My Notebook";
+  brand.insertAdjacentHTML("afterend", `<a class="mc-link" href="./#/">Math Coach ›</a>`);
+}
+// The only screens in Notebook mode: no lessons, practice or tests there.
+const NB_ROUTES = new Set(["notebook", "note", "find", "parent"]);
 
 // Every unit the app has; openAll() is the ones she can use now (high-school courses stay locked
 // until the course before is done: see paths.js).
@@ -161,7 +175,7 @@ function setView(html, title = "Math Coach") {
 }
 function setNav(name) {
   document.querySelectorAll(".tabbar a").forEach((a) => a.classList.toggle("on", a.dataset.nav === name));
-  document.getElementById("streak").textContent = streak() ? `\u{1F525} ${streak()}` : "";
+  document.getElementById("streak").textContent = !NB && streak() ? `\u{1F525} ${streak()}` : "";
 }
 
 // ------------------------------------------------------------------ views
@@ -209,7 +223,7 @@ function viewWho() {
   setNav("");
   setView(`<div class="card welcome">
     <div class="big">\u{1F44B}</div>
-    <h1>Who's practising?</h1>
+    <h1>${NB ? "Whose notebook?" : "Who's practising?"}</h1>
     <p class="muted">Tap your name.</p>
     <div class="who">${kids().map((k, i) => `<button class="who-kid" data-id="${esc(k.id)}">${avatar(k, i)}<b>${esc(k.name || "New child")}</b></button>`).join("")}</div>
     <p class="muted small">Grown-ups add or remove children in <a href="#/parent">\u{1F510} Grown-ups area</a>.</p></div>`, "Who's practising? - Math Coach");
@@ -218,7 +232,7 @@ function viewWho() {
     if (!b) return;
     if (b.dataset.id !== home.active) { switchKid(b.dataset.id); childUnlocked = false; checkUnlocks(); }
     setPicked(true);
-    location.hash = "#/";
+    location.hash = NB ? "#/notebook" : "#/";
     route();
   });
 }
@@ -365,7 +379,7 @@ function viewUnit(id, tab = "learn") {
     document.getElementById("startp").onclick = () => startUnitPractice(u, body);
     document.getElementById("startwb")?.addEventListener("click", () => startUnitPractice(u, body, true));
   } else {
-    openEditor(body, `unit-${id}`, { type: "cornell", subject: "Math", title: `${unitPath(u)}: ${u.title}` }).then((h) => { current = h; });
+    openEditor(body, `unit-${id}`, { type: "cornell", subject: "Math", title: `${unitPath(u)}: ${u.title}`, topic: u.title }, { extras: photoExtras }).then((h) => { current = h; });
   }
 }
 
@@ -573,34 +587,223 @@ function viewReview() {
     </div>`, "Review - Math Coach");
 }
 
-async function viewNotebook(filter = "All") {
-  setNav("notebook");
-  const all = (await pages.all()).sort((a, b) => b.updated - a.updated);
-  const shown = filter === "All" ? all : all.filter((p) => p.subject === filter);
-  setView(`<h1 class="page-title">My Notebook</h1>
-    <div class="row wrap">${Object.entries(PAGE_TYPES).map(([k, t]) => `<button class="btn primary" data-new="${k}">${t.icon} New ${t.label.toLowerCase()}</button>`).join("")}</div>
-    <div class="chips">${["All", ...SUBJECTS].map((s) => `<button class="chip ${s === filter ? "on" : ""}" data-f="${s}">${s}</button>`).join("")}</div>
-    <div class="note-grid">${shown.length ? shown.map((p) => `<a class="note-card" href="#/note/${encodeURIComponent(p.id)}">
-        <span class="ic">${PAGE_TYPES[p.type]?.icon || "\u{1F4C4}"}</span>
-        <b>${esc(p.title || "Untitled page")}</b><small>${esc(p.subject)} · ${esc(p.date)}</small></a>`).join("")
-      : `<div class="card soon">No pages yet. Tap a "New" button to start a page. Unit notes you take in lessons show up here too.</div>`}</div>
-    <details class="howto card"><summary>\u{1F4A1} How to take great notes</summary>
-      <p><b>Before:</b> write the date and topic, and copy the learning goal.</p>
-      <p><b>During:</b> short phrases, not sentences. Copy every example. Draw diagrams. Put a ? next to anything confusing.</p>
-      <p><b>After (5 min, same day):</b> add questions and key words in the cue column, write a 2-3 sentence summary, then quiz yourself by covering your notes.</p>
-      <p><b>Colours:</b> pick 3 and stick to them: one for key words, one for examples, one for questions.</p></details>`, "Notebook - Math Coach");
+// ------------------------------------------------------------------ notebook screens
+// Shelves (one per subject) → topic folders → pages, plus All pages, Today's class and her subjects.
+// No maths lessons, practice prompts, points or streaks on these screens.
+const newestFirst = (a, b) => (b.updated || 0) - (a.updated || 0);
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+function noteGrid(list, empty = "No pages here yet.") {
+  return `<div class="note-grid">${list.length ? list.map((p) => {
+    const topic = pageTopic(p), nPh = (p.photos || []).length;
+    return `<a class="note-card" href="#/note/${encodeURIComponent(p.id)}">
+      <span class="ic">${PAGE_TYPES[p.type]?.icon || "\u{1F4C4}"}${p.flag ? " ❓" : ""}${nPh ? ` <small>\u{1F4F7}${nPh}</small>` : ""}</span>
+      <b>${esc(p.title || topic || "Untitled page")}</b><small>${esc(p.subject || "Other")}${topic ? ` · ${esc(topic)}` : ""} · ${esc(p.date)}</small></a>`;
+  }).join("") : `<div class="card soon">${empty}</div>`}</div>`;
+}
+const newButtons = () => `<div class="row wrap new-btns">${Object.entries(PAGE_TYPES).map(([k, t]) =>
+  `<button class="btn ${k === "cornell" ? "primary" : "ghost"}" data-new="${k}">${t.icon} New ${t.label.toLowerCase()}</button>`).join("")}</div>`;
+function bindNewButtons(defaults = {}) {
   main.querySelectorAll("[data-new]").forEach((b) => b.onclick = async () => {
-    const p = newPage({ type: b.dataset.new });
+    const p = newPage({ ...defaults, type: b.dataset.new });
     await pages.put(p);
     location.hash = `#/note/${encodeURIComponent(p.id)}`;
   });
-  main.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => viewNotebook(b.dataset.f));
+}
+const homeScreenSteps = () => `<div class="hs-steps">
+  <svg viewBox="0 0 120 90" width="120" height="90" aria-hidden="true">
+    <rect x="2" y="2" width="116" height="86" rx="10" fill="#eef3fa" stroke="#c3cddb"/>
+    <rect x="14" y="16" width="26" height="26" rx="6" fill="#2f6db5"/><text x="27" y="34" font-size="13" text-anchor="middle" fill="#fff">MC</text>
+    <rect x="44" y="12" width="66" height="40" rx="6" fill="#fff" stroke="#c3cddb"/>
+    <rect x="50" y="20" width="12" height="12" rx="3" fill="#8e44ad"/><text x="66" y="30" font-size="8" fill="#1f2a44">My Notebook</text>
+    <path d="M27 48 q0 18 18 22" stroke="#8e44ad" stroke-width="2" fill="none" stroke-dasharray="3 3"/>
+    <rect x="46" y="62" width="20" height="20" rx="5" fill="#8e44ad"/><text x="56" y="76" font-size="11" text-anchor="middle" fill="#fff">\u{1F4D3}</text>
+  </svg>
+  <ol><li>Install Math Coach first (Grown-ups → Install).</li>
+    <li>Press and hold the Math Coach icon.</li>
+    <li>Drag "My Notebook" onto your home screen.</li></ol></div>`;
+const howToNotes = () => `<details class="howto card"><summary>\u{1F4A1} How to take great notes</summary>
+    <p><b>Before:</b> write the date and topic, and copy the learning goal.</p>
+    <p><b>During:</b> short phrases, not sentences. Copy every example. Draw diagrams. Put a ? next to anything confusing.</p>
+    <p><b>After (5 min, same day):</b> add questions and key words in the cue column, write a 2-3 sentence summary, then quiz yourself by covering your notes.</p>
+    <p><b>Test yourself:</b> cover your notes and say or write the answer before you look. That beats rereading.</p>
+    <p><b>Colours:</b> pick 3 and stick to them: one for key words, one for examples, one for questions.</p>
+    <p><b>Photos:</b> a photo of the board helps only if you write what it shows, in your own words.</p>
+    <p class="muted">Grown-ups can see how many pages you write, not what you write.</p>
+    <p><b>Put My Notebook on your home screen:</b></p>${homeScreenSteps()}</details>`;
+
+async function viewNotebook(parts = []) {
+  const b = parts[1];
+  if (b === "all") return viewAllPages();
+  if (b === "s") return viewFolder(readFolder(parts));
+  if (b === "subjects") return viewSubjects();
+  setNav("notebook");
+  const all = (await pages.all()).sort(newestFirst);
+  const subs = mySubjects(all);
+  const flagged = all.filter((p) => p.flag);
+  setView(`<h1 class="page-title">My Notebook</h1>
+    <div class="row wrap nb-top">
+      <button class="btn primary big-btn" id="todayclass">✏️ Today's class</button>
+      <form class="nb-search" id="nbsearch"><input type="search" name="q" placeholder="\u{1F50E} Search my notes" aria-label="Search my notes"></form>
+    </div>
+    <div id="tc"></div>
+    ${flagged.length ? `<details class="card flag-card"><summary>❓ To ask my teacher (${flagged.length})</summary>${noteGrid(flagged)}</details>` : ""}
+    <div class="shelf-grid">${shelves(all, subs).map((s) => `<a class="shelf" href="${folderHash(s.name)}" style="--c:${esc(s.color)}">
+      <span class="ic">${s.emoji}</span><b>${esc(s.name)}</b><small>${s.count ? `${plural(s.count, "page")} · ${plural(s.topics, "topic")}` : "Empty"}</small></a>`).join("")}</div>
+    <div class="row wrap"><a class="btn ghost" href="#/notebook/all">\u{1F5C2}️ All pages</a><a class="btn ghost" href="#/notebook/subjects">✏️ My subjects</a></div>
+    ${howToNotes()}`, "My Notebook");
+  document.getElementById("nbsearch").onsubmit = (e) => {
+    e.preventDefault();
+    location.hash = `#/find?q=${encodeURIComponent(e.target.q.value.trim())}`;
+  };
+  document.getElementById("todayclass").onclick = () => todaysClass(all, subs);
+}
+
+// "Today's class": pick a subject (most recent first) and a topic, and a dated Cornell page opens.
+function todaysClass(all, subs) {
+  const host = document.getElementById("tc");
+  if (host.innerHTML) { host.innerHTML = ""; return; }
+  const last = (n) => all.find((p) => same(p.subject || "Other", n))?.updated || 0;
+  const order = [...subs].sort((a, b) => last(b.name) - last(a.name));
+  let subject = order[0].name;
+  host.innerHTML = `<div class="card tc-card">
+    <div class="eyebrow">Which class?</div>
+    <div class="chips">${order.map((s) => `<button class="chip" data-s="${esc(s.name)}">${s.emoji} ${esc(s.name)}</button>`).join("")}</div>
+    <label class="eyebrow" for="tctopic">Topic</label>
+    <input id="tctopic" class="note-topic" list="tc-topics" placeholder="e.g. Verbs, Cells, Chapter 3"><datalist id="tc-topics"></datalist>
+    <div class="row"><button class="btn primary" id="tcgo">Start page →</button></div></div>`;
+  const pick = (n) => {
+    subject = n;
+    host.querySelectorAll("[data-s]").forEach((b) => b.classList.toggle("on", b.dataset.s === n));
+    host.querySelector("#tc-topics").innerHTML = topicSuggestions(all, n).map((t) => `<option value="${esc(t)}">`).join("");
+  };
+  pick(subject);
+  host.querySelectorAll("[data-s]").forEach((b) => b.onclick = () => pick(b.dataset.s));
+  host.querySelector("#tcgo").onclick = async () => {
+    const topic = host.querySelector("#tctopic").value.trim().replace(/\s+/g, " ");
+    const p = newPage({ type: "cornell", subject, topic, title: `${topic || subject} · ${today()}` });
+    await pages.put(p);
+    location.hash = `#/note/${encodeURIComponent(p.id)}`;
+  };
+  host.querySelector("#tctopic").focus();
+}
+
+async function viewFolder({ subject, topic }) {
+  setNav("notebook");
+  const all = (await pages.all()).sort(newestFirst);
+  const s = mySubjects(all).find((x) => same(x.name, subject)) || { name: subject, emoji: "\u{1F4C1}", color: "#6b7280" };
+  const head = `<a class="back" href="${topic === null ? "#/notebook" : folderHash(s.name)}">← ${topic === null ? "Notebook" : esc(s.name)}</a>
+    <h1 class="page-title shelf-title" style="--c:${esc(s.color)}">${s.emoji} ${esc(s.name)}${topic !== null ? ` · ${esc(topic || "No topic")}` : ""}</h1>`;
+  if (topic === null) {
+    const folders = topicsOf(all, s.name);
+    setView(`${head}${newButtons()}
+      <div class="note-grid">${folders.length ? folders.map((f) => `<a class="note-card folder" href="${folderHash(s.name, f.topic)}">
+        <span class="ic">\u{1F4C2}</span><b>${esc(f.topic || "No topic")}</b><small>${plural(f.count, "page")}</small></a>`).join("")
+        : `<div class="card soon">No pages in ${esc(s.name)} yet. Start one above, or tap Today's class on the Notebook page.</div>`}</div>`, `${s.name} - My Notebook`);
+    bindNewButtons({ subject: s.name });
+  } else {
+    const list = all.filter((p) => inTopic(p, s.name, topic));
+    setView(`${head}${newButtons()}${noteGrid(list)}`, `${topic || s.name} - My Notebook`);
+    bindNewButtons({ subject: s.name, topic });
+  }
+}
+
+async function viewAllPages(filter = "All") {
+  setNav(NB ? "all" : "notebook");
+  const all = (await pages.all()).sort(newestFirst);
+  const subs = mySubjects(all);
+  const shown = filter === "All" ? all : all.filter((p) => same(p.subject || "Other", filter));
+  setView(`<a class="back" href="#/notebook">← Notebook</a><h1 class="page-title">All pages</h1>${newButtons()}
+    <div class="chips">${["All", ...subs.map((s) => s.name)].map((n) => `<button class="chip ${n === filter ? "on" : ""}" data-f="${esc(n)}">${esc(n)}</button>`).join("")}</div>
+    ${noteGrid(shown, `No pages yet. Tap a "New" button to start a page. Unit notes you take in lessons show up here too.`)}`, "All pages - My Notebook");
+  bindNewButtons(filter === "All" ? {} : { subject: filter });
+  main.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => viewAllPages(b.dataset.f));
+}
+
+// Her subjects: rename, colour, cover emoji, add, remove (only when empty).
+async function viewSubjects(msg = "") {
+  setNav("notebook");
+  const all = await pages.all();
+  const subs = mySubjects(all);
+  setView(`<a class="back" href="#/notebook">← Notebook</a><h1 class="page-title">My subjects</h1>
+    <p class="muted">Rename a subject, pick its colour and cover, or add a new one.</p>
+    ${msg ? `<div class="card warn-card">${esc(msg)}</div>` : ""}
+    <div class="subj-list">${subs.map((s, i) => `<div class="card subj-row" data-i="${i}" style="--c:${esc(s.color)}">
+      <select class="subj-emoji" aria-label="Cover">${EMOJIS.map((e) => `<option ${e === s.emoji ? "selected" : ""}>${e}</option>`).join("")}</select>
+      <input class="subj-name" value="${esc(s.name)}" maxlength="24" aria-label="Subject name">
+      <div class="swatches">${SUBJECT_COLORS.map((c) => `<button class="sw-pick ${c === s.color ? "on" : ""}" data-c="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join("")}</div>
+      <button class="btn ghost small danger" data-rm="${i}">Remove</button></div>`).join("")}</div>
+    <div class="row wrap"><input id="newsubj" class="note-topic" maxlength="24" placeholder="New subject (e.g. Music)"><button class="btn ghost" id="addsubj">➕ Add</button></div>
+    <div class="row"><button class="btn primary" id="savesubj">Save</button></div>`, "My subjects - My Notebook");
+  const rows = () => [...main.querySelectorAll(".subj-row")].map((r, i) => ({
+    old: subs[i].name, name: r.querySelector(".subj-name").value, emoji: r.querySelector(".subj-emoji").value,
+    color: r.querySelector(".sw-pick.on")?.dataset.c || subs[i].color,
+  }));
+  main.querySelectorAll(".sw-pick").forEach((b) => b.onclick = () => {
+    const row = b.closest(".subj-row");
+    row.querySelectorAll(".sw-pick").forEach((x) => x.classList.toggle("on", x === b));
+    row.style.setProperty("--c", b.dataset.c);
+  });
+  const store = (list) => { state.notebook = { ...(state.notebook || {}), subjects: list }; save(); };
+  main.querySelectorAll("[data-rm]").forEach((b) => b.onclick = () => {
+    const s = subs[+b.dataset.rm];
+    if (!canRemoveSubject(s.name, all)) return viewSubjects(`${s.name} still has pages. Move its pages to another subject first.`);
+    if (subs.length <= 1) return viewSubjects("Keep at least one subject.");
+    store(subs.filter((x) => x !== s));
+    viewSubjects();
+  });
+  document.getElementById("addsubj").onclick = () => {
+    const r = cleanSubjectName(document.getElementById("newsubj").value, subs);
+    if (!r.ok) return viewSubjects(r.msg);
+    store([...subs, { name: r.name, color: SUBJECT_COLORS[subs.length % SUBJECT_COLORS.length], emoji: "\u{1F4C1}" }]);
+    viewSubjects();
+  };
+  document.getElementById("savesubj").onclick = async () => {
+    const list = rows();
+    for (let i = 0; i < list.length; i++) {
+      const r = cleanSubjectName(list[i].name, list.filter((_, j) => j !== i));
+      if (!r.ok) return viewSubjects(r.msg);
+      list[i].name = r.name;
+    }
+    for (const s of list) {
+      if (s.name === s.old) continue;
+      for (const p of all.filter((p) => same(p.subject || "Other", s.old))) await pages.put({ ...p, subject: s.name, updated: Date.now() });
+    }
+    store(list.map(({ name, color, emoji }) => ({ name, color, emoji })));
+    location.hash = "#/notebook";
+  };
+}
+
+// Search across her pages (typed text only: handwriting can't be searched without OCR, which we don't do).
+async function viewFind() {
+  setNav("find");
+  const all = await pages.all();
+  const subs = mySubjects(all);
+  setView(`${NB ? "" : `<a class="back" href="#/notebook">← Notebook</a>`}<h1 class="page-title">\u{1F50E} Search my notes</h1>
+    <input type="search" id="findq" class="note-topic" placeholder="Search titles, topics, cue words, summaries, typed notes, captions" aria-label="Search my notes" value="${esc(hashQuery.get("q") || "")}">
+    <p class="muted small">Handwriting isn't searchable, only typed text, titles, topics and photo captions.</p>
+    <div id="findres"></div>`, "Search - My Notebook");
+  const input = document.getElementById("findq"), res = document.getElementById("findres");
+  const marked = (text, q) => highlight(text, q).map((x) => (x.hit ? `<mark>${esc(x.t)}</mark>` : esc(x.t))).join("");
+  const show = () => {
+    const q = input.value.trim(), groups = searchPages(all, q);
+    res.innerHTML = !q ? "" : !groups.length ? `<div class="card soon">No pages match that yet.</div>` : groups.map((g) => {
+      const s = subs.find((x) => same(x.name, g.subject)) || { emoji: "\u{1F4C1}", color: "#6b7280" };
+      return `<h2 class="find-subj" style="--c:${esc(s.color)}">${s.emoji} ${esc(g.subject)}</h2>
+        <div class="find-hits">${g.hits.map((h) => `<a class="find-hit" href="#/note/${encodeURIComponent(h.page.id)}">
+          <b>${marked(h.page.title || pageTopic(h.page) || "Untitled page", q)}</b>${h.field === "title" ? "" : `<span>${marked(h.snippet, q)}</span>`}<small>${esc(h.page.date)}</small></a>`).join("")}</div>`;
+    }).join("");
+    history.replaceState(null, "", `#/find${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+  };
+  let t;
+  input.addEventListener("input", () => { clearTimeout(t); t = setTimeout(show, 200); });
+  show();
+  if (!input.value) input.focus();
 }
 
 function viewNote(id) {
   setNav("notebook");
-  setView(`<a class="back" href="#/notebook">← Notebook</a><div id="ed"></div>`, "Notes - Math Coach");
-  openEditor(document.getElementById("ed"), id, {}, { onDelete: () => (location.hash = "#/notebook") }).then((h) => { current = h; });
+  setView(`<a class="back" href="#/notebook">← Notebook</a><div id="ed"></div>`, "Notes - My Notebook");
+  openEditor(document.getElementById("ed"), id, {}, { onDelete: () => (location.hash = "#/notebook"), extras: photoExtras }).then((h) => { current = h; });
 }
 
 function viewTools() {
@@ -655,7 +858,7 @@ function viewChildLock() {
   document.body.classList.add("locked");
   setView(`<div id="pinhost"></div>`, "Locked - Math Coach");
   pinPad(document.getElementById("pinhost"), {
-    icon: "\u{1F44B}", title: `Hi ${state.name}! Enter your PIN`, limitTries: true,
+    icon: "\u{1F44B}", title: NB ? `Hi ${state.name}! Enter your PIN to open your notebook` : `Hi ${state.name}! Enter your PIN`, limitTries: true,
     sub: "A grown-up's parent PIN works too.",
     onSubmit: async (p) => {
       if ((await verifyPin("child", p)) || (await verifyPin("parent", p))) {
@@ -944,6 +1147,12 @@ function viewParentArea() {
     </div>
     ${installCard("Math Coach")}
     <div class="card">
+      <h3>\u{1F4D3} ${esc(state.name)}'s notebook</h3>
+      <p id="nbcounts" class="muted">Counting pages…</p>
+      <p class="muted small">You see counts only. The notes themselves stay private unless ${esc(state.name)} shows you.</p>
+      <details><summary><b>Put My Notebook on the home screen</b></summary>${homeScreenSteps()}</details>
+    </div>
+    <div class="card">
       <h3>Backup</h3>
       <p class="muted">All data lives only on this tablet. Save a backup now and then, especially before clearing browser data. A backup keeps the same PINs.</p>
       ${(() => {
@@ -954,6 +1163,8 @@ function viewParentArea() {
       <p class="muted small"><b>Storage:</b> ${state.settings.persisted
         ? "Chrome keeps Math Coach's data even when the tablet is low on space."
         : "Chrome may clear Math Coach's data if the tablet runs low on space. Installing it to the home screen usually fixes this; backups keep it safe either way."}</p>
+      <p class="muted small" id="bsize"><b>Backup size:</b> working it out…</p>
+      <div id="bigwarn"></div>
       <div class="row wrap"><button class="btn primary" id="exp">⬇️ Save backup file</button>
         <label class="btn ghost">⬆️ Restore from backup<input type="file" id="imp" accept="application/json" hidden></label>
         <button class="btn danger ghost" id="reset">Reset everything</button></div>
@@ -1005,15 +1216,35 @@ function viewParentArea() {
   document.getElementById("offChild")?.addEventListener("click", () => {
     if (confirm("Turn off the child PIN? The app will open without asking.")) { clearPin("child"); viewParentArea(); }
   });
-  document.getElementById("exp").onclick = async () => {
-    const data = await exportAll(); // every child on this tablet, plus the PINs and notebook pages
+  const saveBackup = async (notesOnly = false) => {
+    const data = await exportAll({ notesOnly }); // every child on this tablet, the PINs, notebook pages (and photos)
     const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
-    const a = Object.assign(document.createElement("a"), { href: url, download: `math-coach-backup-${today()}.json` });
+    const a = Object.assign(document.createElement("a"), { href: url, download: `math-coach-backup-${today()}${notesOnly ? "-notes-only" : ""}.json` });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
     home.lastBackup = today(); saveNow();
     setTimeout(viewParentArea, 300); // show the new "Last backup: today"
   };
+  document.getElementById("exp").onclick = () => saveBackup().catch((err) => alert(err.message));
+  pages.all().then((list) => {
+    const el = document.getElementById("nbcounts");
+    if (!el) return;
+    const mc = monthCounts(list, today().slice(0, 7)), photos = list.reduce((n, p) => n + (p.photos || []).length, 0);
+    el.innerHTML = `<b>This month:</b> ${mc.length ? mc.map((x) => `${esc(x.subject)} ${x.n}`).join(" · ") : "No pages yet this month."}<br>
+      <b>All pages:</b> ${list.length} · <b>Photos:</b> ${photos}`;
+  }).catch(() => {});
+  // How big the backup file is (photos make it grow). Over 50 MB, offer a notes-only backup too.
+  exportAll().then((data) => {
+    const bytes = new Blob([JSON.stringify(data)]).size, el = document.getElementById("bsize");
+    if (!el) return;
+    el.innerHTML = `<b>Backup size:</b> about ${sizeLabel(bytes)}${data.photos?.length ? ` (${plural(data.photos.length, "photo")})` : ""}.`;
+    if (bytes >= BACKUP_WARN) {
+      document.getElementById("bigwarn").innerHTML = `<div class="card warn-card"><p>This backup is getting big because of photos.
+        A notes-only backup is smaller; restoring it keeps the photos already on the tablet.</p>
+        <button class="btn ghost" id="expnotes">⬇️ Back up notes only (no photos)</button></div>`;
+      document.getElementById("expnotes").onclick = () => saveBackup(true).catch((err) => alert(err.message));
+    }
+  }).catch(() => {});
   document.getElementById("imp").onchange = async (e) => {
     const f = e.target.files[0];
     if (!f) return;
@@ -1023,7 +1254,8 @@ function viewParentArea() {
       const ask = data.kids
         ? `Replace ALL children on this tablet with this backup (${Object.keys(data.kids).length} child${Object.keys(data.kids).length === 1 ? "" : "ren"})?`
         : `This backup is from before profiles and holds one child. Replace ${state.name}'s progress and notebook with it?`;
-      if (!confirm(ask)) return;
+      const keepPhotos = data.kids && restorePlan(data).photos === "keep" ? "\n\nThis is a notes-only backup: photos already on this tablet are kept." : "";
+      if (!confirm(ask + keepPhotos)) return;
       await importAll(data);
       location.hash = "#/";
       location.reload();
@@ -1039,6 +1271,7 @@ function viewParentArea() {
 }
 
 // ------------------------------------------------------------------ router
+let hashQuery = new URLSearchParams(); // the part after "?" in the hash, e.g. #/find?q=verbs
 function route() {
   try {
     const r = routeInner();
@@ -1053,7 +1286,10 @@ function screenFailed(err) {
   else main.innerHTML = `<div class="card"><h1>Oops, this screen didn't load</h1><p>Tap Home below, or close and reopen the app.</p></div>`;
 }
 function routeInner() {
-  const parts = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  const raw = location.hash.replace(/^#\/?/, ""), qi = raw.indexOf("?");
+  hashQuery = new URLSearchParams(qi < 0 ? "" : raw.slice(qi + 1));
+  const rawParts = (qi < 0 ? raw : raw.slice(0, qi)).split("/");
+  const parts = rawParts.map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
   document.body.classList.remove("locked");
   const [a, b, c] = parts;
   if (kids().length > 1 && !picked() && a !== "parent" && a !== "who") return viewWho();
@@ -1066,13 +1302,15 @@ function routeInner() {
     return viewParentSetup();
   }
   if (hasPin("child") && !childUnlocked) return viewChildLock();
+  if (NB && !NB_ROUTES.has(a)) { location.hash = "#/notebook"; return; }
+  if (a === "find") return viewFind();
   if (a === "parent") return viewParent();
   if (a === "u") return viewUnit(b, c);
   if (a === "locked") return viewLocked(b);
   if (a === "practice") return viewPractice(b);
   if (a === "review") return viewReview();
   if (a === "test") return b === "go" ? startTopicSession() : viewTest();
-  if (a === "notebook") return viewNotebook();
+  if (a === "notebook") return viewNotebook(rawParts);
   if (a === "note") return viewNote(b);
   if (a === "tools") return viewTools();
   if (a === "me") return viewMe();
@@ -1081,7 +1319,7 @@ function routeInner() {
 window.addEventListener("hashchange", route);
 checkUnlocks(); // e.g. a backup from before v17 restored with Grade 8 already done
 route();
-autoOffer("Math Coach", "mathcoach"); // pops up "Put Math Coach on the home screen" when opened in the browser
+if (!NB) autoOffer("Math Coach", "mathcoach"); // pops up "Put Math Coach on the home screen" when opened in the browser
 window.__mcReady = true; // the start-up safety net in index.html can stand down
 
 // Ask Chrome to keep this app's data even when the tablet is low on space: progress lives only here.

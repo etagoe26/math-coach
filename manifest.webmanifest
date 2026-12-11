@@ -12,5 +12,14 @@
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "My Notebook",
+      "short_name": "Notebook",
+      "description": "Open your notebook",
+      "url": "./?nb=1#/notebook",
+      "icons": [{ "src": "icons/notebook-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
   ]
 }

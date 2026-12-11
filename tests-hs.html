@@ -1164,6 +1164,98 @@ await section("mcv4u", async () => {
   }
 });
 
+// ------------------------------------------------------------------ manifest: the "My Notebook" home-screen shortcut
+await section("manifest", async () => {
+  const m = await (await fetch("./manifest.webmanifest")).json();
+  const sc = (m.shortcuts || [])[0] || {};
+  const icon = (sc.icons || [])[0] || {};
+  const ok = icon.src ? (await fetch("./" + icon.src)).ok : false;
+  log(sc.name === "My Notebook" && sc.url === "./?nb=1#/notebook" && icon.src === "icons/notebook-192.png" && icon.sizes === "192x192" && ok,
+    "manifest: My Notebook shortcut");
+});
+
+// ------------------------------------------------------------------ notebook (pure logic in nbcore.js)
+await section("notebook", async () => {
+  const N = await import("./js/nbcore.js");
+  const old = [
+    { id: "unit-g8u3", subject: "Math", title: "Grade 8 Unit 3: Linear relations", updated: 5 },
+    { id: "p1", subject: "Music", updated: 4 },
+    { id: "p2", subject: "French", topic: "Verbs", updated: 3 },
+  ];
+  const subs = N.subjectList([], old);
+  const sh = N.shelves(old, subs);
+  const byName = (n) => sh.find((s) => s.name === n);
+  log(subs.length === 8 && subs[7].name === "Music" && subs[7].emoji === "📁" && N.pageTopic(old[0]) === "Linear relations"
+    && byName("Math").count === 1 && byName("Music").count === 1 && byName("Science").count === 0 && N.pageTopic(old[1]) === "",
+    "nbcore: old pages land on shelves");
+  const tp = [
+    { id: "a", subject: "French", topic: "Verbs", updated: 1 },
+    { id: "b", subject: "French", topic: "Food", updated: 9 },
+    { id: "c", subject: "French", updated: 5 },
+    { id: "d", subject: "French", topic: "Verbs", updated: 7 },
+    { id: "e", subject: "Math", topic: "Ratios", updated: 20 },
+  ];
+  const tf = N.topicsOf(tp, "French");
+  log(tf.map((t) => t.topic).join("|") === "Food|Verbs|" && tf[1].count === 2 && tf[2].count === 1
+    && N.topicSuggestions(tp, "French").join("|") === "Food|Verbs", "nbcore: topics newest first");
+  const list = N.DEFAULT_SUBJECTS;
+  log(N.cleanSubjectName(" french ", list).ok === false && N.cleanSubjectName(" french ", list).msg === "You already have French." && N.cleanSubjectName("French", list, "French").ok === true
+    && N.cleanSubjectName("Drama  Club", list).name === "Drama Club" && !N.cleanSubjectName("  ", list).ok
+    && !N.cleanSubjectName("x".repeat(25), list).ok && N.cleanSubjectName("x".repeat(24), list).ok
+    && N.canRemoveSubject("French", tp) === false && N.canRemoveSubject("Science", tp) === true,
+    "nbcore: subject rename and remove rules");
+  const odd = ["Q/A", "Maths & Physique", "#1 test", "50% off", ""];
+  const rt = odd.every((s) => odd.every((t) => {
+    const parts = N.folderHash(s || "Other", t).replace(/^#\/?/, "").split("/");
+    const r = N.readFolder(parts);
+    return r.subject === (s || "Other") && r.topic === t;
+  })) && N.readFolder(N.folderHash("Math").replace(/^#\/?/, "").split("/")).topic === null;
+  log(rt, "nbcore: folder links round-trip odd names");
+  log(N.isNotebookMode("?nb=1") && N.isNotebookMode("?x=2&nb=1") && !N.isNotebookMode("") && !N.isNotebookMode("?nb=0"),
+    "nbcore: notebook mode from the URL");
+  const sp = [
+    { id: "f1", subject: "French", title: "Leçon 4", cue: "Qui est L'élève ?", updated: 50 },
+    { id: "f2", subject: "French", title: "Verbs", typed: "avoir and être are irregular", updated: 40 },
+    { id: "f3", subject: "French", title: "Mon cœur", updated: 30 },
+    { id: "m1", subject: "Math", title: "Ratios", summary: "verbs are not here", typed: "x".repeat(150) + " volcano? no " + "y".repeat(150), updated: 20 },
+    { id: "s1", subject: "Science", title: "Rocks", photos: [{ id: "ph1", caption: "A volcano erupting" }], updated: 60 },
+  ];
+  const ids = (q) => N.searchPages(sp, q).flatMap((g) => g.hits.map((h) => h.page.id));
+  log(["eleve", "ÉLÈVE", "Eleve"].every((q) => ids(q).join() === "f1") && ids("coeur").join() === "f3" && ids("MATH").join() === "m1",
+    "nbcore: search ignores accents and case");
+  const vg = N.searchPages(sp, "volcano");
+  const vh = vg.flatMap((g) => g.hits);
+  const big = vh.find((h) => h.page.id === "m1");
+  const groups = N.searchPages(sp, "verbs").map((g) => g.subject).join("|");
+  log(vg[0].subject === "Science" && vh[0].field === "caption" && ids("verbs avoir").join() === "f2"
+    && groups === "French|Math" && big && big.snippet.length <= 82 && /volcano/.test(big.snippet) && big.snippet.startsWith("…")
+    && N.searchPages(sp, "   ").length === 0 && N.searchPages(sp, "").length === 0,
+    "nbcore: search fields and grouping");
+  const hl = (t, q) => N.highlight(t, q).map((x) => (x.hit ? `[${x.t}]` : x.t)).join("");
+  log(hl("L'Élève est là", "eleve") === "L'[Élève] est là" && hl("mon cœur, ton coeur", "coeur") === "mon [cœur], ton [coeur]"
+    && hl("avoir et être", "etre avoir") === "[avoir] et [être]" && hl("rien", "zzz") === "rien" && hl("abc", "") === "abc",
+    "nbcore: highlight marks matches without accents");
+  log(hl("😀 Photosynthesis notes", "notes") === "😀 Photosynthesis [notes]" && hl("Cours 📐 math", "📐") === "Cours [📐] math"
+    && hl("🇫🇷 élève 😀 élève", "eleve") === "🇫🇷 [élève] 😀 [élève]", "nbcore: highlight after emoji");
+  const d0 = N.pageDefaults({}), d1 = N.pageDefaults({ topic: "X", flag: true, photos: [{ id: "a" }] });
+  log(d0.topic === "" && d0.flag === false && Array.isArray(d0.photos) && !d0.photos.length
+    && d1.topic === "X" && d1.flag === true && d1.photos[0].id === "a" && N.pageDefaults({ photos: "bad", topic: 5 }).topic === "",
+    "nbcore: new page fields default safely");
+  const fs = (w, h) => JSON.stringify(N.fitSize(w, h));
+  log(fs(4000, 3000) === '{"w":1600,"h":1200}' && fs(3000, 4000) === '{"w":1200,"h":1600}' && fs(800, 600) === '{"w":800,"h":600}'
+    && fs(1601, 1) === '{"w":1600,"h":1}' && fs(1600, 1600) === '{"w":1600,"h":1600}', "nbcore: fitSize shrinks big photos only");
+  log(N.restorePlan({ version: 2 }).photos === "keep" && N.restorePlan({ version: 2, photos: null }).photos === "keep"
+    && N.restorePlan({ version: 2, photos: [] }).photos === "replace", "nbcore: restorePlan keeps photos for notes-only backups");
+  log(N.sizeLabel(839680) === "820 KB" && N.sizeLabel(1258291) === "1.2 MB" && N.sizeLabel(53477376) === "51.0 MB"
+    && N.sizeLabel(0) === "0 KB" && N.BACKUP_WARN === 52428800, "nbcore: sizeLabel");
+  const mc = N.monthCounts([
+    { subject: "Math", date: "2026-12-02" }, { subject: "French", date: "2026-12-03" }, { subject: "French", date: "2026-12-09" },
+    { subject: "Science", date: "2026-12-01" }, { subject: "French", date: "2026-11-30" }, { subject: "Art", date: "2026-11-02" }, { date: "2026-12-05" },
+  ], "2026-12");
+  log(mc.map((x) => `${x.subject} ${x.n}`).join(", ") === "French 2, Math 1, Other 1, Science 1" && N.monthCounts([], "2026-12").length === 0,
+    "nbcore: monthCounts");
+});
+
 document.getElementById("sum").textContent = `${pass} passed, ${fail} failed`;
 document.getElementById("sum").className = fail ? "f" : "p";
 window.TEST_RESULT = { pass, fail, failures: [...out.querySelectorAll(".f")].map((x) => x.textContent) };

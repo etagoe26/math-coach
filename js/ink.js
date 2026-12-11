@@ -170,6 +170,9 @@ export class InkCanvas {
       ctx.strokeStyle = "#e2e8f0";
       for (let x = 25; x < W; x += 25) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, this.height); ctx.stroke(); }
       for (let y = 25; y < this.height; y += 25) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    } else if (this.background === "dots") {
+      ctx.fillStyle = "#c3cddb";
+      for (let y = 32; y < this.height; y += 32) for (let x = 32; x < W; x += 32) { ctx.beginPath(); ctx.arc(x, y, 1.5, 0, 2 * Math.PI); ctx.fill(); }
     }
     for (const s of this.strokes) this.drawStroke(s);
   }

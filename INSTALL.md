@@ -92,6 +92,14 @@ The app has a built-in coach. It's not AI and it doesn't go online: every messag
 
 Grade 9 shows on Home as a locked tile with how many Grade 8 units are done. It opens by itself once **every Grade 8 unit is at Level 3 or higher**, with a short "Grade 9 is open!" message, and it stays open after that. Grade 10 works the same way: its locked tile appears once Grade 9 is open, and it opens when every Grade 9 unit is at Level 3 or higher. Grade 11 follows Grade 10 the same way, and Grade 12 Advanced Functions (MHF4U) and Grade 12 Data Management (MDM4U) both open after every Grade 11 unit is at Level 3 or higher. Grade 12 Calculus and Vectors (MCV4U) opens after every Grade 12 Advanced Functions unit is at Level 3 or higher. There is no override. Answers can be typed in any correct form; the row of math keys under the answer box gives x, ², ^, √, π and brackets, and the preview shows how the app reads the answer.
 
+### My Notebook: notes for every subject
+
+- Math Coach's Notebook works for **every subject**, not just maths: French, Science, History and the rest each get a shelf, with topic folders inside.
+- **Put My Notebook on the home screen:** install Math Coach first, then **press and hold the Math Coach icon** and **drag "My Notebook"** onto the home screen. It opens straight into the Notebook, with no maths lessons on those screens.
+- Pages can be handwritten with the S Pen, typed, or include a photo of the board (with a line saying what it shows).
+- The **Grown-ups area** shows counts only (pages per subject this month, photos, backup size), not what is written.
+- Photos make backups bigger. Over 50 MB, the Grown-ups area also offers **Back up notes only (no photos)**; restoring that file keeps the photos already on the tablet.
+
 ### Using the S Pen
 
 - She can write anywhere there's a writing area: the notebook, unit notes, and the ✏️ Scratchpad in practice.
@@ -103,7 +111,7 @@ Grade 9 shows on Home as a locked tile with how many Grade 8 units are done. It 
 
 ## Keeping her work safe
 
-- Progress and notebook pages are saved **only on the tablet**, inside Chrome.
+- Progress, notebook pages and photos are saved **only on the tablet**, inside Chrome.
 - They will be **erased** if you clear Chrome's data or storage, uninstall Chrome, or reset the tablet. Uninstalling the Math Coach icon may also erase them.
 - **Back up** now and then: in Math Coach, tap **📊 Progress**, then **Grown-ups area** (parent PIN), then **Save backup file**. The file goes to the tablet's **Downloads** folder; copy it somewhere safe, such as Google Drive.
 - To restore: **Progress**, then **Grown-ups area**, then **Restore from backup**, and pick the file.
