@@ -106,3 +106,26 @@ export function linReg(pts) {
   const m = sxy / sxx;
   return { m, b: my - m * mx, r: sxy / Math.sqrt(sxx * syy) };
 }
+
+// ---- vectors (MCV4U): plain arrays of components
+export const vadd = (a, b) => a.map((x, i) => x + b[i]);
+export const vsub = (a, b) => a.map((x, i) => x - b[i]);
+export const vscale = (k, a) => a.map((x) => k * x);
+export const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
+export const crossv = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const mag = (a) => Math.sqrt(dot(a, a));
+export const vtext = (a) => `[${a.map((x) => int(x + 0)).join(", ")}]`;
+
+// ---- polynomials: coefficients highest power first, [3, 0, −4, 1] = 3x³ − 4x + 1
+export function polyText(c, v = "x") {
+  const n = c.length - 1, out = [];
+  c.forEach((k, i) => {
+    if (k === 0) return;
+    const p = n - i, a = Math.abs(k);
+    const body = p === 0 ? String(a) : `${a === 1 ? "" : a}${v}${p === 1 ? "" : `^${p}`}`;
+    out.push(out.length ? `${k < 0 ? " − " : " + "}${body}` : `${k < 0 ? MINUS : ""}${body}`);
+  });
+  return out.join("") || "0";
+}
+export const polyDeriv = (c) => c.slice(0, -1).map((k, i) => k * (c.length - 1 - i));
+export const polyAt = (c, x) => c.reduce((s, k) => s * x + k, 0);

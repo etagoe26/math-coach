@@ -90,6 +90,7 @@ pre.code { background: #1f2a44; color: #e8eefc; padding: 12px 14px; border-radiu
 /* Grade 12: two courses side by side under one heading, stacked on narrow screens. */
 .course-cols { display: grid; grid-template-columns: 1fr; gap: 10px 22px; align-items: start; }
 @media (min-width: 900px) { .course-cols { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1200px) { .course-cols.three { grid-template-columns: 1fr 1fr 1fr; } }
 .course-col { min-width: 0; }
 .course-title { font-size: 1.1rem; margin: 10px 0 2px; padding-bottom: 4px; border-bottom: 2px solid #dde3ec; }
 .course-title small { color: #8a96a8; font-weight: 400; }

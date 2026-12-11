@@ -17,6 +17,7 @@ export const STRAND_COLOR = {
   "Characteristics of Functions": "#2f6db5", "Exponential Functions": "#8e44ad", "Discrete Functions": "#16808a", "Trigonometric Functions": "#d35400",
   "Polynomial and Rational Functions": "#2e8b57", "Exponential and Logarithmic Functions": "#8e44ad",
   "Counting and Probability": "#2f6db5", "Probability Distributions": "#8e44ad", "Organization of Data for Analysis": "#16808a", "Statistical Analysis": "#d35400",
+  "Rate of Change": "#2f6db5", "Derivatives and Their Applications": "#8e44ad", "Geometry and Algebra of Vectors": "#16808a",
 };
 
 export function shuffle(a) {
