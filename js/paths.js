@@ -17,6 +17,8 @@ export const PATHS = [
     units: Array.from({ length: 9 }, (_, i) => `mhf4u${i + 1}`) },
   { id: "mdm4u", grade: 12, code: "MDM4U", title: "Grade 12 Data Management", needs: "g11", needTitle: "Grade 11",
     units: Array.from({ length: 8 }, (_, i) => `mdm4u${i + 1}`) },
+  { id: "mcv4u", grade: 12, code: "MCV4U", title: "Grade 12 Calculus and Vectors", needs: "mhf4u", needTitle: "Grade 12 Advanced Functions",
+    units: Array.from({ length: 8 }, (_, i) => `mcv4u${i + 1}`) },
 ];
 const byId = Object.fromEntries(PATHS.map((p) => [p.id, p]));
 const unitToPath = Object.fromEntries(PATHS.flatMap((p) => p.units.map((u) => [u, p.id])));

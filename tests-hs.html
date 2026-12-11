@@ -232,6 +232,28 @@ await section("graph", async () => {
       && Math.abs(U.stats([2, 4, 4, 4, 5, 5, 7, 9]).popSd - 2) < 1e-12 && Math.abs(U.linReg([[0, 1], [1, 3], [2, 5]]).m - 2) < 1e-12
       && Math.abs(U.linReg([[0, 1], [1, 3], [2, 5]]).r - 1) < 1e-12; } catch (e) { ok = false; }
     log(ok, "gen-util: counting and statistics helpers"); }
+  { // v23 engine: derivative names on the left, vector and polynomial helpers
+    const AN = await import("./js/answers.js"), U = await import("./js/gen-util.js");
+    const D = { kind: "expr", a: "6x^2 − 4" };
+    log(["f'(x) = 6x^2 − 4", "y' = 6x^2-4", "dy/dx = 6x²−4", "f′(x)=2(3x^2−2)", "d/dx(2x^3 − 4x) = 6x^2 − 4", "y'' = 6x^2 − 4", "df/dx = 6x^2-4"].every((g) => AN.markAnswer(g, D).ok)
+      && !AN.markAnswer("f'(x) = 6x^2", D).ok, "answers: derivative names on the left");
+    const V = { kind: "vector", a: "[2, 3, −6]", traps: [{ v: "[−2, −3, 6]", msg: "BA" }] };
+    const L = { kind: "line3d", a: "r = [1, 0, 2] + t[2, 1, −1]", traps: [{ v: "r = [2, 1, −1] + t[1, 0, 2]", msg: "SWAP" }] };
+    const PL = { kind: "plane", a: "2x − y + z − 9 = 0", traps: [{ v: "2x − y + z + 9 = 0", msg: "SIGN" }] };
+    log(AN.markAnswer("[-2,-3,6]", V).msg === "BA" && AN.markAnswer("-2i - 3j + 6k", V).msg === "BA" && AN.markAnswer("[2,3,6]", V).msg === null && AN.markAnswer("[2, 3, -6]", V).ok
+      && AN.markAnswer("r = [2,1,-1] + s[1,0,2]", L).msg === "SWAP" && AN.markAnswer("r = [3, 1, 1] + s[−4, −2, 2]", L).ok
+      && AN.markAnswer("-4x + 2y - 2z - 18 = 0", PL).msg === "SIGN" && AN.markAnswer("4x - 2y + 2z = 18", PL).ok,
+      "answers: vector, line and plane mistakes show their message");
+    const NV = { kind: "vector", a: "[0, −4, 3]", anyMultiple: true }, LZ = { kind: "line3d", a: "r = [0, 0, −3] + t[4, −2, 0]" };
+    log(AN.markAnswer("[0, 4, -3]", NV).ok && AN.markAnswer("[0, -8, 6]", NV).ok && !AN.markAnswer("[0, 4, 3]", NV).ok && !AN.markAnswer("[0, 4, -3]", V).ok
+      && AN.markAnswer("(x - 0)/4 = (y - 0)/(-2), z = -3", LZ).ok && AN.markAnswer("z = -3, x/4 = y/(-2)", LZ).ok && AN.markAnswer("x/(-2) = y, z = −3", LZ).ok
+      && !AN.markAnswer("x/4 = y/(-2), z = 3", LZ).ok && !AN.markAnswer("x/4 = y/2, z = -3", LZ).ok,
+      "answers: any multiple of a normal, symmetric lines with a constant coordinate");
+    let ok = false; try { ok = U.crossv([1, 0, 0], [0, 1, 0]).join() === "0,0,1" && U.dot([1, 2, 3], [4, -5, 6]) === 12 && U.mag([2, 3, 6]) === 7
+      && U.vtext([2, -1, 0]) === "[2, −1, 0]" && U.polyText([3, 0, -4, 1]) === "3x^3 − 4x + 1" && U.polyText([1, -1]) === "x − 1"
+      && U.polyText([-1, 0, 0]) === "−x^2" && U.polyText([0, 0, 5]) === "5" && U.polyDeriv([3, 0, -4, 1]).join() === "9,0,-4"
+      && U.vadd([1, 2], [3, 4]).join() === "4,6" && U.vsub([1, 2, 3], [1, 1, 1]).join() === "0,1,2" && U.vscale(-2, [1, 0, 3]).join() === "-2,0,-6"; } catch (e) { ok = false; }
+    log(ok, "gen-util: vector and polynomial helpers"); }
   { const { minus } = await import("./js/format.js");
     log(minus("-3") === "−3" && minus("x = -2, x = 5") === "x = −2, x = 5" && minus("(-4, 0)") === "(−4, 0)" && minus("2x^-1") === "2x^-1" && minus(-7) === "−7" && minus("10") === "10",
       "format: answers shown with a real minus sign"); }
@@ -299,7 +321,17 @@ await section("paths", async () => {
   log(both.length === 1 && both[0] === "Grade 12 Advanced Functions and Grade 12 Data Management are open! You finished every Grade 11 unit at Level 3 or higher."
     && P.unlockNews(["mdm4u"]).join() === "Grade 12 Data Management is open! You finished every Grade 11 unit at Level 3 or higher." && P.unlockNews(["g9", "g10"]).length === 2,
     "paths: courses opened together share one message");
-  log(P.homeGroups(P.PATHS).map((g) => g.grade + ":" + g.paths.length).join() === "9:1,10:1,11:1,12:2", "paths: Home groups Grade 12 courses");
+  log(P.homeGroups(P.PATHS).map((g) => g.grade + ":" + g.paths.length).join() === "9:1,10:1,11:1,12:3", "paths: Home groups Grade 12 courses");
+  // v23: Calculus and Vectors opens after Advanced Functions.
+  const mhfIds = Array.from({ length: 9 }, (_, i) => `mhf4u${i + 1}`), g11all = Object.fromEntries(g11ids.map((id) => [id, 3]));
+  const ul5 = { g9: "2026-12-01", g10: "2026-12-05", g11: "2026-12-08", mhf4u: "2026-12-09", mdm4u: "2026-12-09" };
+  log(P.refreshUnlocks(ul5, lvl({ ...g8all, ...g9all, ...g10all, ...g11all, ...Object.fromEntries(mhfIds.slice(0, 8).map((id) => [id, 3])) }), "2026-12-11").length === 0 && !ul5.mcv4u
+    && P.unitOpen("mcv4u1", ul5, false) === false && P.unitOpen("mhf4u1", ul5, false) === true, "paths: mcv4u locked behind mhf4u");
+  log(P.refreshUnlocks({}, lvl({ ...g8all, ...g9all, ...g10all, ...g11all, ...Object.fromEntries(mhfIds.map((id) => [id, 3])) }), "2026-12-11").join() === "g9,g10,g11,mhf4u,mdm4u,mcv4u", "paths: mcv4u chained unlock");
+  log(P.pathById("mcv4u")?.code === "MCV4U" && P.pathById("mcv4u").needs === "mhf4u" && P.pathById("mcv4u").grade === 12 && P.pathById("mcv4u").units.length === 8
+    && P.pathById("mcv4u").title === "Grade 12 Calculus and Vectors" && P.pathOf("mcv4u8") === "mcv4u" && P.needIds("mcv4u").length === 9, "paths: mcv4u entry");
+  log(P.unlockNews(["mcv4u"]).join() === "Grade 12 Calculus and Vectors is open! You finished every Grade 12 Advanced Functions unit at Level 3 or higher.", "paths: mcv4u opens alone");
+  log(JSON.stringify(P.newestPaths(["g9", "g10", "g11", "mhf4u", "mdm4u", "mcv4u"])) === '["mhf4u","mdm4u","mcv4u"]', "paths: newest grade has all three Grade 12 courses");
   log(P.unitOpen("g9u3", {}, false) === false && P.unitOpen("g8u3", {}, false) === true && P.unitOpen("F2", {}, false) === true
     && P.unitOpen("g9u3", { g9: "2026-12-07" }, false) === true && P.unitOpen("g9u3", {}, true) === true && P.pathOf("g9u3") === "g9" && P.pathOf("g8u1") === null,
     "paths: locked units filtered");
@@ -908,6 +940,228 @@ await section("report", async () => {
   log(!/now at a harder level/.test(reportText(r5)), "report: no 'harder level' claim without tier data");
   const late = E({ sid: "z", d: "2026-12-01", ts: 1e12, q: "Latest one: 9 − 4 × 2?", a: "1", given: "1", tries: ["1"] });
   log(/Latest one/.test(one({ entries: [late, ...many] }).sections.at(-1).text), "report: the closing question uses the most recent work");
+});
+
+// ------------------------------------------------------------------ Grade 12 Calculus and Vectors (MCV4U)
+await section("mcv4u", async () => {
+  const { MCV4U } = await import("./js/mcv4u.js");
+  const { STRAND_COLOR } = await import("./js/format.js");
+  const ids = Array.from({ length: 8 }, (_, i) => `mcv4u${i + 1}`);
+  const bad = MCV4U.filter((u) => !(u.grade === 12 && u.code === "MCV4U" && STRAND_COLOR[u.strand] && u.key.length >= 2 && u.key.length <= 4 && u.example.length === 3
+    && u.example.every((x) => typeof x === "string" && x) && u.explain && u.explain.q && u.explain.a && u.tips.length === 3)).map((u) => u.id);
+  log(MCV4U.map((u) => u.id).join() === ids.join() && bad.length === 0, `mcv4u: 8 lessons with every part${bad.length ? ` (bad: ${bad.join(", ")})` : ""}`);
+  const { GENMCV4U } = await import("./js/genmcv4u.js");
+  const E = await import("./js/expr.js"), U = await import("./js/gen-util.js"), AN = await import("./js/answers.js");
+  const DONE = ids.filter((id) => GENMCV4U[id]);
+  await makerChecks("mcv4u", GENMCV4U, DONE.length === 8 ? ids : DONE);
+  log(DONE.length === 8, `mcv4u: makers for all 8 units (${DONE.length} so far)`);
+  const asc = (s) => String(s).replace(/[−–]/g, "-");
+  const fOf = (src, angle = "rad") => { const r = E.parse(asc(src)); return (x) => (r.ok ? E.evaluate(r.node, { x, t: x }, { angle }) : NaN); };
+  const num = (s) => E.evaluate(E.parse(asc(s)).node, {}, {});
+  const near = (a, b, tol = 1e-4) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
+  const draw = (test, want = 150, tries = 4000) => { const out = []; for (const id of DONE) for (let k = 0; k < tries && out.filter((x) => x.id === id).length < want; k++) { const it = GENMCV4U[id](1 + (k % 3)); if (test(it)) out.push({ ...it, id }); } return out; };
+  const pick = (it) => (it.choices ? it.choices["ABCD".indexOf(it.a)] : it.a);
+  const qq = (it) => `${it.id}: ${String(it.q).replace(/<[^>]+>/g, "").slice(0, 70)} → ${it.a}`;
+  // Limits, from values very close to a on each side.
+  const limBad = [];
+  for (const it of draw((x) => x.lim)) {
+    const { a } = it.lim, L = it.lim.pw ? fOf(it.lim.pw[0])(a - 1e-7) : fOf(it.lim.f)(a - 1e-7), Rv = it.lim.pw ? fOf(it.lim.pw[1])(a + 1e-7) : fOf(it.lim.f)(a + 1e-7);
+    const side = it.lim.side, l = side === "+" ? Rv : side === "-" ? L : null;
+    let kind;
+    if (l !== null) kind = Math.abs(l) > 1e5 ? (l > 0 ? "inf" : "-inf") : "value";
+    else if (Math.abs(L) > 1e5 && Math.abs(Rv) > 1e5 && Math.sign(L) === Math.sign(Rv)) kind = L > 0 ? "inf" : "-inf";
+    else if (Math.abs(L - Rv) > 1e-3 || Math.abs(L) > 1e5) kind = "dne";
+    else kind = "value";
+    const v = l !== null ? l : (L + Rv) / 2, ans = pick(it);
+    const got = ans === "∞" ? "inf" : ans === "−∞" ? "-inf" : /does not exist/.test(ans) ? "dne" : "value";
+    if (got !== kind || (kind === "value" && !near(num(ans), v, 1e-4))) limBad.push(`${qq(it)} (expected ${kind} ${kind === "value" ? v : ""})`);
+  }
+  log(limBad.length === 0, `mcv4u: limits recomputed numerically${limBad.length ? ` (${limBad.length}): ${limBad.slice(0, 3).join(" | ")}` : ""}`);
+  // Derivatives by difference quotient; slopes and tangent lines.
+  const dq = (f, x, h = 1e-5) => (f(x + h) - f(x - h)) / (2 * h), d2 = (f, x, h = 1e-3) => (f(x + h) - 2 * f(x) + f(x - h)) / (h * h);
+  const dBad = [];
+  for (const it of draw((x) => x.fn)) {
+    const f = fOf(it.fn, it.angle || "rad");
+    if (it.deriv) {
+      const m = fOf(it.a, it.angle || "rad");
+      let tried = 0;
+      for (let k = 0; k < 40 && tried < 5; k++) {
+        const x = (it.domain ? it.domain[0] + Math.random() * (it.domain[1] - it.domain[0]) : -3 + 6 * Math.random());
+        const want = it.deriv === 2 ? d2(f, x) : dq(f, x), got = m(x);
+        if (![want, got, f(x)].every(Number.isFinite)) continue;
+        tried++;
+        if (!near(got, want, it.deriv === 2 ? 1e-2 : 1e-4)) { dBad.push(`${qq(it)} at x=${x.toFixed(3)}: ${got} vs ${want}`); break; }
+      }
+      if (!tried) dBad.push(`${qq(it)}: never defined`);
+    }
+    if (it.slope && !(it.tol ? Math.abs(num(it.a) - dq(f, it.at)) <= it.tol : near(num(it.a), dq(f, it.at)))) dBad.push(`${qq(it)}: slope ${dq(f, it.at)}`);
+    if (it.tangent) {
+      const g = fOf(String(it.a).split("=")[1]);
+      if (!near(g(it.at), f(it.at)) || !near(g(it.at + 1) - g(it.at), dq(f, it.at))) dBad.push(`${qq(it)}: tangent`);
+    }
+  }
+  log(dBad.length === 0, `mcv4u: derivatives checked by difference quotient${dBad.length ? ` (${dBad.length}): ${dBad.slice(0, 3).join(" | ")}` : ""}`);
+  // Curve sketching from the polynomial: sign charts built here.
+  const ivals = (s) => asc(s).split(/∪|U/).map((p) => p.trim()).filter(Boolean).map((p) => { const m = /^([[(])\s*([^,]+),\s*([^\])]+)([\])])$/.exec(p); const v = (t) => (/^-?(∞|inf)/.test(t.trim()) ? (t.trim().startsWith("-") ? -Infinity : Infinity) : num(t)); return m ? [v(m[2]), v(m[3])] : [NaN, NaN]; });
+  const inU = (U2, x) => U2.some(([a, b]) => x > a && x < b);
+  const roots = (c) => { const p = (x) => U.polyAt(c, x), out = []; for (let x = -30; x < 30; x += 0.001) { const a = p(x), b = p(x + 0.001); if (a === 0) out.push(Math.round(x * 1000) / 1000); else if (a * b < 0) out.push(Math.round((x + 0.0005) * 1000) / 1000); } return [...new Set(out.map((r) => Math.round(r * 100) / 100))]; };
+  const cBad = [];
+  for (const it of draw((x) => x.poly)) {
+    const P = it.poly, d1 = U.polyDeriv(P), dd = U.polyDeriv(d1), f = (x) => U.polyAt(P, x);
+    const by = { crit: d1, inc: d1, dec: d1, cu: dd, cd: dd, max: d1, min: d1, infl: dd }[it.ask];
+    if (!by) continue;
+    const rs = roots(by);
+    if (it.ask === "crit") {
+      const got = AN.markAnswer(rs.join(", "), it).ok;
+      if (!got) cBad.push(`${qq(it)}: roots of f′ are ${rs}`);
+    } else if (["inc", "dec", "cu", "cd"].includes(it.ask)) {
+      const U2 = ivals(it.a), cuts = [-Infinity, ...rs, Infinity];
+      for (let i = 0; i < cuts.length - 1; i++) {
+        const x = Number.isFinite(cuts[i]) ? (Number.isFinite(cuts[i + 1]) ? (cuts[i] + cuts[i + 1]) / 2 : cuts[i] + 1) : cuts[i + 1] - 1;
+        const v = U.polyAt(by, x), want = it.ask === "inc" || it.ask === "cu" ? v > 0 : v < 0;
+        if (want !== inU(U2, x)) { cBad.push(`${qq(it)}: at x=${x}`); break; }
+      }
+    } else {
+      const [x, y] = asc(it.a).replace(/[()]/g, "").split(",").map(num), s1 = U.polyAt(by, x - 0.01), s2 = U.polyAt(by, x + 0.01);
+      const ok = near(f(x), y) && Math.abs(U.polyAt(by, x)) < 1e-9 && s1 * s2 < 0 && (it.ask === "max" ? s1 > 0 : it.ask === "min" ? s1 < 0 : true);
+      if (!ok) cBad.push(`${qq(it)}`);
+    }
+  }
+  log(cBad.length === 0, `mcv4u: critical points and intervals recomputed${cBad.length ? ` (${cBad.length}): ${cBad.slice(0, 3).join(" | ")}` : ""}`);
+  // Optimization: the answer beats a fine grid over the whole domain, ends included.
+  const oBad = [];
+  for (const it of draw((x) => x.opt)) {
+    const { lo, hi, goal = "max", ask } = it.opt, f = fOf(it.opt.f);
+    let best = goal === "max" ? -Infinity : Infinity;
+    for (let k = 0; k <= 4000; k++) { const v = f(lo + ((hi - lo) * k) / 4000); if (Number.isFinite(v)) best = goal === "max" ? Math.max(best, v) : Math.min(best, v); }
+    const val = ask === "x" ? f(num(it.a)) : num(it.a), tol = it.tol ? 1e-3 : 1e-6;
+    const ok = goal === "max" ? val >= best - tol * Math.max(1, Math.abs(best)) : val <= best + tol * Math.max(1, Math.abs(best));
+    if (!ok || (ask !== "x" && !near(val, best, 1e-3))) oBad.push(`${qq(it)}: grid best ${best}`);
+  }
+  log(oBad.length === 0, `mcv4u: optimization answers are the best value${oBad.length ? ` (${oBad.length}): ${oBad.slice(0, 3).join(" | ")}` : ""}`);
+  // Related rates and motion, recomputed from the relation.
+  const rBad = [];
+  for (const it of draw((x) => x.rr || x.motion)) {
+    if (it.rr) {
+      const g = fOf(it.rr.f), dQ = dq(g, it.rr.x0, 1e-6);
+      const want = "dQ" in it.rr ? it.rr.dQ / dQ : dQ * it.rr.rate;
+      if (!near(num(it.a), want, 1e-4)) rBad.push(`${qq(it)}: ${want}`);
+    } else {
+      const { s, t, ask } = it.motion, v = U.polyDeriv(s), ac = U.polyDeriv(v);
+      if (ask === "rest") { const rs = roots(v).filter((r) => r > 0); if (!AN.markAnswer(rs.join(", "), it).ok) rBad.push(`${qq(it)}: rest at ${rs}`); }
+      else if (!near(num(it.a), U.polyAt(ask === "v" ? v : ac, t))) rBad.push(qq(it));
+    }
+  }
+  log(rBad.length === 0, `mcv4u: related rates and motion recomputed${rBad.length ? ` (${rBad.length}): ${rBad.slice(0, 3).join(" | ")}` : ""}`);
+  // v23 review: no "to the power 1", and roots with a whole-number coefficient are simplified (12√x/2 → 6√x).
+  {
+    const pw1 = [];
+    for (const id of DONE) for (let k = 0; k < 600; k++) {
+      const it = GENMCV4U[id](1 + (k % 3));
+      for (const txt of [String(it.a), ...(it.steps || []).map(String), ...(it.traps || []).map((t) => String(t.v))])
+        if (/\^1(?![\d./])|<sup>1<\/sup>|(^|[^\d])(\d*[02468])(sqrt\(x\)|√x)\/2(?!\d)/.test(txt)) pw1.push(`${id} ${it.head}: ${txt.replace(/<[^>]+>/g, "").slice(0, 60)}`);
+    }
+    const lnBad = [];
+    if (GENMCV4U.mcv4u5) for (let k = 0; k < 600; k++) { const it = GENMCV4U.mcv4u5(1 + (k % 3)); const m = /^(−?\d+)\/\((−?\d*)x(?: ([+−]) (\d+))?\)$/.exec(String(it.a)); if (it.head === "Derivative of ln" && m) { const n = (t) => Number(String(t).replace("−", "-")); const A = m[2] === "" ? 1 : m[2] === "−" ? -1 : n(m[2]), B = m[4] ? n(m[4]) : 0; if (U.gcd(Math.abs(n(m[1])), U.gcd(Math.abs(A), Math.abs(B))) > 1) lnBad.push(it.a); } }
+    log(lnBad.length === 0, `mcv4u: ln derivatives in lowest terms${lnBad.length ? `: ${[...new Set(lnBad)].slice(0, 3).join(" | ")}` : ""}`);
+    log(pw1.length === 0, `mcv4u: no power of 1, roots simplified${pw1.length ? ` (${pw1.length}): ${[...new Set(pw1)].slice(0, 3).join(" | ")}` : ""}`);
+  }
+  // v23 final review: hint words that must match the numbers.
+  {
+    const wBad = [];
+    for (const id of DONE) for (let k = 0; k < 900; k++) {
+      const it = GENMCV4U[id](1 + (k % 3));
+      for (const t of it.traps || []) if (/−0[^.\d]|−0$/.test(t.msg)) wBad.push(`${id}: ${t.msg}`);
+      if (it.ang) { const d = U.dot(it.ang.u, it.ang.v); for (const t of it.traps || []) if (/more than 90°/.test(t.msg) && d > 0) wBad.push(`${id}: obtuse message for u·v = ${d}`); }
+      if (it.head && /infinite limit/i.test(it.head) && /−∞/.test(it.choices ? it.choices["ABCD".indexOf(it.a)] : "") && (it.steps || []).some((st) => /values grow without bound/.test(st))) wBad.push(`${id}: −∞ hint`);
+    }
+    log(wBad.length === 0, `mcv4u: hint words match the numbers${wBad.length ? ` (${wBad.length}): ${[...new Set(wBad)].slice(0, 3).join(" | ")}` : ""}`);
+    let nOk = true;
+    for (let k = 0; k < 900 && GENMCV4U.mcv4u8; k++) { const it = GENMCV4U.mcv4u8(1 + (k % 3)); if (it.head === "Normal of a plane") { const n = U.tuple ? null : null; const v = asc(it.a).replace(/[[\]]/g, "").split(",").map(Number); if (!(it.anyMultiple && AN.markAnswer(U.vtext(v.map((x) => -2 * x)), it).ok)) nOk = false; } }
+    log(nOk, "mcv4u: a normal can be any non-zero multiple");
+  }
+  // v23 unit 5: trig calculus is marked in radians, and max/min points are where f′ changes sign.
+  {
+    const u5 = [];
+    if (GENMCV4U.mcv4u5) for (let k = 0; k < 600; k++) u5.push(GENMCV4U.mcv4u5(1 + (k % 3)));
+    const noRad = u5.filter((it) => (it.kind === "expr" || it.fn || it.ext) && it.angle !== "rad").map((it) => `${it.head}: ${it.a}`);
+    const it0 = { kind: "expr", a: "cos(x)", angle: "rad", vars: ["x"] };
+    log(u5.length > 0 && noRad.length === 0 && AN.markAnswer("cos x", it0).ok && !AN.markAnswer("sin x", it0).ok,
+      `mcv4u: trig derivatives checked in radians${!u5.length ? " (no unit 5 yet)" : noRad.length ? `: ${[...new Set(noRad)].slice(0, 3).join(" | ")}` : ""}`);
+    const xBad = [];
+    for (const it of u5.filter((x) => x.ext)) {
+      const f = fOf(it.ext.f), [x, y] = asc(it.a).replace(/^\(|\)$/g, "").split(",").map(num), h = 0.05;
+      const ok = near(f(x), y, 1e-6) && Math.abs(dq(f, x)) < 1e-5 && (it.ext.goal === "max" ? f(x - h) < y && f(x + h) < y : f(x - h) > y && f(x + h) > y);
+      if (!ok) xBad.push(qq(it));
+    }
+    log(u5.some((x) => x.ext) && xBad.length === 0, `mcv4u: exponential and trig max/min points recomputed${xBad.length ? ` (${xBad.length}): ${xBad.slice(0, 3).join(" | ")}` : ""}`);
+  }
+  // v23 units 6–8: vectors, dot and cross products, lines and planes, recomputed from components.
+  {
+    const all = [];
+    for (const id of ["mcv4u6", "mcv4u7", "mcv4u8"]) if (GENMCV4U[id]) for (let k = 0; k < 900; k++) all.push({ ...GENMCV4U[id](1 + (k % 3)), id });
+    const ORDER = "Order matters: b × a = −(a × b).";
+    const xBad = [];
+    const crosses = all.filter((it) => it.cross);
+    for (const it of crosses) {
+      const { u, v } = it.cross, m = U.crossv(u, v);
+      if (!AN.markAnswer(U.vtext(m), it).ok || (!U.crossv(v, u).every((x, i) => x === m[i]) && AN.markAnswer(U.vtext(U.crossv(v, u)), it).msg !== ORDER)) xBad.push(qq(it));
+    }
+    log(crosses.length > 0 && xBad.length === 0, `mcv4u: cross products and their order${!crosses.length ? " (none yet)" : xBad.length ? ` (${xBad.length}): ${xBad.slice(0, 3).join(" | ")}` : ""}`);
+    const tri = (s) => asc(s).replace(/^[([]|[)\]]$/g, "").split(",").map(num);
+    const sub3 = (a, b) => a.map((x, i) => x - b[i]), z3 = (a) => a.every((x) => Math.abs(x) < 1e-9);
+    const lBad = [];
+    const geo = all.filter((it) => it.kind === "line3d" || it.kind === "plane" || it.meet || it.lines || it.planes || it.dist || it.online);
+    for (const it of geo) {
+      if (it.kind === "line3d") {
+        if (!AN.markAnswer(`r = ${U.vtext(it.pt)} + t${U.vtext(it.dir)}`, it).ok) lBad.push(`${qq(it)}: line`);
+        if (it.thru && !AN.markAnswer(`r = ${U.vtext(it.thru[0])} + t${U.vtext(sub3(it.thru[1], it.thru[0]))}`, it).ok) lBad.push(`${qq(it)}: not through both points`);
+      }
+      if (it.kind === "plane") {
+        const pts = it.pts || [it.pt], n = it.pts ? U.crossv(sub3(pts[1], pts[0]), sub3(pts[2], pts[0])) : it.n, D = -U.dot(n, pts[0]);
+        if (it.n && !z3(U.crossv(n, it.n))) lBad.push(`${qq(it)}: normal`);
+        if (!AN.markAnswer(`${n[0]}x + ${n[1]}y + ${n[2]}z + ${D} = 0`.replace(/\+ -/g, "- "), it).ok) lBad.push(`${qq(it)}: plane`);
+      }
+      if (it.meet) {
+        const { pt, dir, n, d } = it.meet, t = -(U.dot(n, pt) + d) / U.dot(n, dir), P = pt.map((x, i) => x + t * dir[i]), g = tri(it.a);
+        if (!P.every((x, i) => near(g[i], x, 1e-9))) lBad.push(`${qq(it)}: meets at ${P}`);
+      }
+      if (it.lines) {
+        const [[p1, d1], [p2, d2]] = it.lines, w = sub3(p2, p1);
+        let kind;
+        if (z3(U.crossv(d1, d2))) kind = z3(U.crossv(w, d1)) ? "coincident" : "parallel";
+        else kind = Math.abs(U.dot(w, U.crossv(d1, d2))) < 1e-9 ? "intersect" : "skew";
+        if (!new RegExp(kind, "i").test(pick(it))) lBad.push(`${qq(it)}: really ${kind}`);
+      }
+      if (it.planes) {
+        const [[n1, D1], [n2, D2]] = it.planes;
+        let kind = "line";
+        if (z3(U.crossv(n1, n2))) { const k = n2.find((x) => x) / n1.find((x) => x); kind = Math.abs(D2 - k * D1) < 1e-9 ? "coincident|same plane" : "parallel"; }
+        if (!new RegExp(kind, "i").test(pick(it))) lBad.push(`${qq(it)}: really ${kind}`);
+      }
+      if (it.dist) {
+        const { p, n, d } = it.dist, want = Math.abs(U.dot(n, p) + d) / U.mag(n);
+        if (!(it.tol ? Math.abs(num(it.a) - want) <= it.tol : near(num(it.a), want, 1e-9))) lBad.push(`${qq(it)}: distance ${want}`);
+      }
+      if (it.online) {
+        const { pt, dir, q } = it.online, on = z3(U.crossv(sub3(q, pt), dir));
+        if (/^yes/i.test(pick(it)) !== on) lBad.push(`${qq(it)}: on the line is ${on}`);
+      }
+    }
+    log(geo.length > 0 && lBad.length === 0, `mcv4u: lines and planes recomputed${!geo.length ? " (none yet)" : lBad.length ? ` (${lBad.length}): ${lBad.slice(0, 3).join(" | ")}` : ""}`);
+    const aBad = [];
+    const angs = all.filter((it) => it.ang || it.proj);
+    for (const it of angs) {
+      if (it.ang) {
+        const { u, v } = it.ang, deg = (Math.acos(U.dot(u, v) / (U.mag(u) * U.mag(v))) * 180) / Math.PI;
+        if (Math.abs(num(it.a) - deg) > 0.051) aBad.push(`${qq(it)}: ${deg}`);
+      } else {
+        const { u, v, kind } = it.proj, k = U.dot(u, v) / U.dot(v, v);
+        if (kind === "scal" ? !near(num(it.a), U.dot(u, v) / U.mag(v), 1e-9) : !tri(it.a).every((x, i) => near(x, k * v[i], 1e-9))) aBad.push(`${qq(it)}: ${kind}`);
+      }
+    }
+    log(angs.length > 0 && aBad.length === 0, `mcv4u: vector angles and projections recomputed${!angs.length ? " (none yet)" : aBad.length ? ` (${aBad.length}): ${aBad.slice(0, 3).join(" | ")}` : ""}`);
+  }
 });
 
 document.getElementById("sum").textContent = `${pass} passed, ${fail} failed`;

@@ -192,7 +192,7 @@ const unreadable = (r) => res(false, "ok", null, { unreadable: { err: r.err, at:
 function markExpr(given, item, opts) {
   // "f(g(x)) = 2x^2 + 1" for an expression: the left side only names it.
   const eqAt = String(given).indexOf("=");
-  if (eqAt > 0 && (opts.vars || ["x"]).some((v) => comboLhs(given.slice(0, eqAt), v) || fnName(given.slice(0, eqAt), "y", ["x", "y", ...(opts.vars || [])]))) given = given.slice(eqAt + 1);
+  if (eqAt > 0 && (derivLhs(given.slice(0, eqAt)) || (opts.vars || ["x"]).some((v) => comboLhs(given.slice(0, eqAt), v) || fnName(given.slice(0, eqAt), "y", ["x", "y", ...(opts.vars || [])])))) given = given.slice(eqAt + 1);
   const g = parse(given);
   if (!g.ok) return unreadable(g);
   const m = parse(item.a);
@@ -237,6 +237,11 @@ const comboLhs = (lhs, v) => {
   return l.endsWith(`(${v})`) && /[fgh]/.test(l) && /^[fgh∘+\-/()]+$/.test(l.slice(0, -(v.length + 2))) && l !== `(${v})`
     && (/^\(.*\)$/.test(l.slice(0, -(v.length + 2))) || /^[fgh]\(/.test(l));
 };
+/** A left side that names a derivative: f'(x), y', y'', f′(x), dy/dx, df/dx, d²y/dx², d/dx(…). */
+function derivLhs(lhs) {
+  const l = String(lhs).replace(/\s+/g, "").replace(/[′’]/g, "'").replace(/″/g, "''");
+  return /^[a-z]'{1,2}(\([a-z]\))?$/i.test(l) || /^d[a-z]\/d[a-z]$/i.test(l) || /^d(²|\^2)[a-z]\/d[a-z](²|\^2)$/i.test(l) || /^d\/d[a-z]/i.test(l);
+}
 function fnName(lhs, L, vars) {
   const l = String(lhs).replace(/\s+/g, "").toLowerCase();
   if ((vars && vars.length ? vars : ["x", "y"]).filter((v) => v !== L).some((v) => comboLhs(lhs, v))) return true;
@@ -353,8 +358,17 @@ function vectorOf(s) {
 function markVector(given, item) {
   const g = vectorOf(given), m = vectorOf(item.a);
   if (!g || !m) return res(false);
-  return res(g.length === m.length && g.every((v, i) => same(v, m[i])));
+  const eq = (a, b) => !!a && a.length === b.length && a.every((v, i) => same(v, b[i]));
+  if (eq(g, m)) return res(true);
+  // A normal (or direction) is right as any non-zero multiple when the item says so.
+  if (item.anyMultiple && g.length === m.length && !g.every((x) => Math.abs(x) < 1e-12)) {
+    const i = m.findIndex((x) => Math.abs(x) > 1e-12), k = g[i] / m[i];
+    if (k !== 0 && Number.isFinite(k) && g.every((v, j) => same(v, k * m[j]))) return res(true);
+  }
+  return res(false, "ok", trapHit(item, (v) => eq(vectorOf(v), g)));
 }
+/** The message of the first trap that `hit` matches, or null. */
+const trapHit = (item, hit) => { const t = (item.traps || []).find((tr) => { try { return hit(String(tr.v)); } catch (e) { return false; } }); return t ? t.msg : null; };
 
 function markExact(given, item) {
   const r = parse(given);
@@ -513,6 +527,28 @@ function lineOf(s) {
   const triples = [...t.matchAll(/[[(⟨]([^()[\]⟨⟩]*,[^()[\]⟨⟩]*,[^()[\]⟨⟩]*)[\])⟩]/g)].map((m) => m[1].split(",").map((x) => num(x.trim())));
   if (triples.length >= 2 && !/[xyz]\s*=/.test(t)) return { p: triples[0], d: triples[1] };
   const eqs = t.split(",").map((x) => x.trim()).filter(Boolean);
+  // Symmetric form with one fixed coordinate: (x − 1)/2 = (y + 3)/(−1), z = 4 (either order).
+  if (eqs.length === 2) {
+    const fixed = eqs.find((e) => /^[xyz]\s*=\s*[^xyz=]+$/i.test(e)), chain = eqs.find((e) => e !== fixed && e.split("=").length === 2);
+    if (fixed && chain) {
+      const fv = fixed[0].toLowerCase(), c = num(fixed.split("=")[1].trim()), out = { p: [0, 0, 0], d: [0, 0, 0] };
+      const parts = chain.split("=");
+      const used = [];
+      for (const part of parts) {
+        const r = parse(part);
+        if (!r.ok) return null;
+        const vs = [...varsOf(r.node)];
+        if (vs.length !== 1 || !"xyz".includes(vs[0]) || vs[0] === fv || used.includes(vs[0])) return null;
+        const v = vs[0], f = (x) => evaluate(r.node, { [v]: x }), slope = f(1) - f(0);
+        if (!Number.isFinite(slope) || slope === 0) return null;
+        const i = "xyz".indexOf(v);
+        out.d[i] = 1 / slope; out.p[i] = -f(0) / slope; used.push(v);
+      }
+      if (!Number.isFinite(c)) return null;
+      out.p["xyz".indexOf(fv)] = c;
+      return out;
+    }
+  }
   if (eqs.length === 3 && eqs.every((x) => /^[xyz]\s*=/i.test(x))) {
     // parametric: x = 1 + 2t, y = 2, z = 3 − t
     const by = {};
@@ -548,7 +584,9 @@ function lineOf(s) {
 function markLine(given, item) {
   const g = lineOf(given), m = lineOf(item.a);
   if (!g || !m || [...g.p, ...g.d].some((x) => !Number.isFinite(x)) || zero(g.d)) return res(false);
-  return res(zero(cross(g.d, m.d)) && zero(cross(sub(g.p, m.p), m.d)));
+  const sameLine = (a, b) => zero(cross(a.d, b.d)) && zero(cross(sub(a.p, b.p), b.d));
+  if (sameLine(g, m)) return res(true);
+  return res(false, "ok", trapHit(item, (v) => { const t = lineOf(v); return !!t && !zero(t.d) && sameLine(g, t); }));
 }
 function planeOf(s) {
   const sd = sides(s);
@@ -563,9 +601,9 @@ function planeOf(s) {
 function markPlane(given, item) {
   const g = planeOf(given), m = planeOf(item.a);
   if (!g || !m || zero(g.slice(0, 3))) return res(false);
-  const i = m.findIndex((x) => Math.abs(x) > 1e-9);
-  const k = g[i] / m[i];
-  return res(k !== 0 && g.every((v, j) => same(v, k * m[j])));
+  const prop = (a, b) => { const i = b.findIndex((x) => Math.abs(x) > 1e-9), k = a[i] / b[i]; return k !== 0 && Number.isFinite(k) && a.every((v, j) => same(v, k * b[j])); };
+  if (prop(g, m)) return res(true);
+  return res(false, "ok", trapHit(item, (v) => { const t = planeOf(v); return !!t && !zero(t.slice(0, 3)) && prop(g, t); }));
 }
 
 // ------------------------------------------------------------------ entry point

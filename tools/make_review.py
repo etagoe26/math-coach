@@ -57,10 +57,27 @@ COURSES = {
             ["Multiple choice", "She taps a letter; the right option is outlined in green on this page."],
         ],
     },
+    "mcv4u": {
+        "title": "Math Coach Grade 12 Calculus and Vectors (MCV4U): lessons for review",
+        "intro": "Every Grade 12 Calculus and Vectors lesson, and sample questions at each level with the answer, the hints and the "
+                 "mistake messages. In the app the numbers change every time. Calculus with trig is in radians. Please note "
+                 "anything that is wrong or unclear: nothing is published until you say OK.",
+        "units": ("js/mcv4u.js", "MCV4U"), "makers": ("js/genmcv4u.js", "GENMCV4U"),
+        "marking": [
+            ["Derivatives", "Any equal expression, with or without a name on the left: f\u2032(x) = \u2026, y\u2032 = \u2026, dy/dx = \u2026 or just the right side. 2x(3x + 1) and 6x\u00b2 + 2x both count."],
+            ["Trig derivatives", "Checked with x in radians, so cos x is right for d/dx sin x. A missing chain factor or a wrong sign gets its own message."],
+            ["Limits", "A number, or a choice when the limit is infinite, one-sided or does not exist."],
+            ["Vectors", "[a, b, c] in square or round brackets, or ai + bj + ck. Exact components (fractions, roots) where asked."],
+            ["Lines in 3-D", "Vector, parametric or symmetric form, with any point on the line and any multiple of the direction."],
+            ["Planes", "Ax + By + Cz + D = 0 or any multiple or rearrangement of it."],
+            ["\u201cRound to\u201d answers", "Right if it rounds to the answer at the places asked."],
+            ["Multiple choice", "She taps a letter; the right option is outlined in green on this page."],
+        ],
+    },
 }
 ORDER = ["js/format.js", "js/expr.js", "js/answers.js", "js/checker.js", "js/figures.js",
          "js/gen-util.js", "js/g9.js", "js/gen9.js", "js/g10.js", "js/gen10.js", "js/g11.js", "js/gen11.js",
-         "js/mhf4u.js", "js/genmhf4u.js", "js/mdm4u.js", "js/genmdm4u.js", "tools/review_render.js"]
+         "js/mhf4u.js", "js/genmhf4u.js", "js/mdm4u.js", "js/genmdm4u.js", "js/mcv4u.js", "js/genmcv4u.js", "tools/review_render.js"]
 
 
 def wrap(rel):

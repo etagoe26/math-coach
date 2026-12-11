@@ -12,6 +12,8 @@ import { MHF4U } from "./mhf4u.js";
 import { GENMHF4U } from "./genmhf4u.js";
 import { MDM4U } from "./mdm4u.js";
 import { GENMDM4U } from "./genmdm4u.js";
+import { MCV4U } from "./mcv4u.js";
+import { GENMCV4U } from "./genmcv4u.js";
 import { PATHS, progress, isOpen, refreshUnlocks, unitOpen, devUnlock, pathOf, pathById, REQUIRED_LEVEL, newestPaths, unlockNews as unlockMessages, homeGroups } from "./paths.js";
 import { TIER_LABEL, startTier, afterSession, afterConfidence, afterReview, isDue, unitWeight, weightedPick } from "./adapt.js";
 import { fmt, esc, STRAND_COLOR, shuffle, minus } from "./format.js";
@@ -31,7 +33,7 @@ import {
 // Every unit the app has; openAll() is the ones she can use now (high-school courses stay locked
 // until the course before is done: see paths.js).
 // High-school courses: lessons and question makers per path id (paths.js holds the locks).
-const COURSES = { g9: { units: G9, makers: GEN9 }, g10: { units: G10, makers: GEN10 }, g11: { units: G11, makers: GEN11 }, mhf4u: { units: MHF4U, makers: GENMHF4U }, mdm4u: { units: MDM4U, makers: GENMDM4U } };
+const COURSES = { g9: { units: G9, makers: GEN9 }, g10: { units: G10, makers: GEN10 }, g11: { units: G11, makers: GEN11 }, mhf4u: { units: MHF4U, makers: GENMHF4U }, mdm4u: { units: MDM4U, makers: GENMDM4U }, mcv4u: { units: MCV4U, makers: GENMCV4U } };
 const HS = PATHS.filter((p) => COURSES[p.id]); // in order: g9, g10, ...
 const EVERY = [...FOUNDATIONS, ...G8, ...HS.flatMap((p) => COURSES[p.id].units)];
 const byId = Object.fromEntries(EVERY.map((u) => [u.id, u]));
@@ -248,7 +250,7 @@ function gradeSection(g, step) {
   const cols = g.paths.map((p) => [p, courseBody(p)]).filter(([, b]) => b);
   if (!cols.length) return "";
   return `<h2><span class="step">${step}</span> Grade ${g.grade} <small>university courses</small></h2>
-    <div class="course-cols">${cols.map(([p, b]) => `<div class="course-col">
+    <div class="course-cols${cols.length === 3 ? " three" : ""}">${cols.map(([p, b]) => `<div class="course-col">
       <h3 class="course-title">${esc(p.title.replace(/^Grade \d+ /, ""))} · ${p.code}${b.locked ? " <small>locked</small>" : ""}</h3>${b.html}</div>`).join("")}</div>`;
 }
 
