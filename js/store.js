@@ -16,14 +16,16 @@ const fresh = () => ({
   v: 1, name: "", created: today(), placement: null, units: {}, mistakes: {}, days: [], lock: null, tests: [], unlocked: {},
   settings: { fingerDraws: true, penSeen: false, lastBackup: null, persisted: false },
   coach: freshCoach(),
-  notebook: { subjects: [] }, // her own subjects (name, colour, emoji); empty = the default list
+  // her own subjects (name, colour, emoji; empty = the default list), Review card schedules, and the day she said
+  // "Not now" to the finish-this-page prompt
+  notebook: { subjects: [], cards: {}, finishDismissed: null },
 });
 // Coach Owl's memory: answers per day (for the daily goal), best run of correct answers,
 // "fixed it on the second try" count, mistakes fixed, and badges earned (id -> date).
 const freshCoach = () => ({ byDay: {}, bestRun: 0, retries: 0, fixed: 0, correct: 0, badges: {} });
 
 const normalize = (s) => ({ ...fresh(), ...s, unlocked: { ...(s.unlocked || {}) }, settings: { ...fresh().settings, ...(s.settings || {}) }, coach: { ...freshCoach(), ...(s.coach || {}) },
-  notebook: { subjects: [], ...(s.notebook || {}) } });
+  notebook: { subjects: [], cards: {}, finishDismissed: null, ...(s.notebook || {}) } });
 
 function readKid(id) {
   try {

@@ -8,6 +8,7 @@ import { subjectList, pageDefaults, topicSuggestions, pageTopic } from "./nbcore
 export const PAGE_TYPES = {
   cornell: { label: "Cornell notes", icon: "\u{1F4D3}", bg: "lines" },
   typed: { label: "Typed page", icon: "⌨️", bg: "none" },
+  vocab: { label: "Vocabulary", icon: "\u{1F5E3}️", bg: "lines" },
   blank: { label: "Blank page", icon: "\u{1F4C4}", bg: "none" },
   graph: { label: "Graph paper", icon: "\u{1F4D0}", bg: "grid" },
   dots: { label: "Dot paper", icon: "⚫", bg: "dots" },
@@ -19,8 +20,8 @@ export function newPage({ id, type = "cornell", subject = "Math", title = "", to
   const now = Date.now();
   return {
     id: id || "p" + now.toString(36) + Math.random().toString(36).slice(2, 6),
-    type, subject, title, topic, flag: false, photos: [], date: today(), cue: "", summary: "", typed: "", strokes: [],
-    height: type === "cornell" ? 1300 : type === "typed" ? 700 : 1500, created: now, updated: now,
+    type, subject, title, topic, flag: false, photos: [], vocab: [], date: today(), cue: "", summary: "", typed: "", strokes: [],
+    height: type === "cornell" ? 1300 : type === "typed" ? 700 : type === "vocab" ? 600 : 1500, created: now, updated: now,
   };
 }
 
@@ -65,6 +66,9 @@ export async function openEditor(host, id, defaults = {}, { onDelete, lockTitle 
           <textarea class="typed lined" rows="14" placeholder="In your own words: short phrases, not copying">${esc(page.typed)}</textarea>
         </div>
         <div class="eyebrow">Sketches</div>
+        <div class="ink-host full"></div>` : page.type === "vocab" ? `
+        <div class="vocab-host"></div>
+        <div class="eyebrow">Handwriting (optional)</div>
         <div class="ink-host full"></div>` : `<div class="ink-host full"></div>`}
       ${typedMain ? "" : `<details class="typed-box" ${page.typed ? "open" : ""}>
         <summary>⌨️ Typed notes (optional)</summary>
@@ -121,8 +125,54 @@ export async function openEditor(host, id, defaults = {}, { onDelete, lockTitle 
     await pages.del(page.id);
     onDelete();
   });
+  if (page.type === "vocab") vocabEditor(host.querySelector(".vocab-host"), { get: () => page, set: (p) => { page = p; }, persist });
   // Photos (and anything else that edits the page) work on the same page object and save through persist.
   extras?.mount?.(host.querySelector(".photos-host"), { get: () => page, set: (p) => { page = p; }, persist });
   if (!stored) await pages.put(page);
   return { destroy: () => { ink.destroy(); } };
+}
+
+// ------------------------------------------------------------------ vocabulary table (languages)
+// Rows of word · meaning · example sentence · note. In v25 Review, each row with a word and a meaning becomes two cards.
+const VOCAB_FIELDS = [["word", "Word"], ["meaning", "Meaning"], ["example", "Example sentence"], ["note", "Note (e.g. gender)"]];
+const rowId = () => "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function vocabEditor(host, ed) {
+  if (!(ed.get().vocab || []).length) ed.set({ ...ed.get(), vocab: [{ id: rowId(), word: "", meaning: "", example: "", note: "" }] });
+  const draw = (focusId) => {
+    const rows = ed.get().vocab;
+    host.innerHTML = `<table class="vocab"><thead><tr>${VOCAB_FIELDS.map(([, l]) => `<th>${l}</th>`).join("")}<th></th></tr></thead>
+      <tbody>${rows.map((r) => `<tr data-id="${esc(r.id)}">${VOCAB_FIELDS.map(([f, l]) =>
+        `<td data-label="${l}"><input data-f="${f}" value="${esc(r[f] || "")}" aria-label="${l}" autocomplete="off"></td>`).join("")}
+        <td><button class="btn ghost small" data-rmrow aria-label="Remove this word">✕</button></td></tr>`).join("")}</tbody></table>
+      <button class="btn ghost" data-act="addrow">➕ Add a word</button>`;
+    if (focusId) host.querySelector(`tr[data-id="${focusId}"] [data-f="word"]`)?.focus();
+  };
+  const addRow = () => {
+    const id = rowId();
+    ed.set({ ...ed.get(), vocab: [...ed.get().vocab, { id, word: "", meaning: "", example: "", note: "" }] });
+    ed.persist();
+    draw(id);
+  };
+  host.addEventListener("input", (e) => {
+    const inp = e.target.closest("[data-f]");
+    if (!inp) return;
+    const id = inp.closest("tr").dataset.id, f = inp.dataset.f;
+    ed.set({ ...ed.get(), vocab: ed.get().vocab.map((r) => (r.id === id ? { ...r, [f]: inp.value } : r)) });
+    ed.persist();
+  });
+  host.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.dataset?.f === "note") { e.preventDefault(); addRow(); }
+  });
+  host.addEventListener("click", (e) => {
+    if (e.target.closest('[data-act="addrow"]')) return addRow();
+    const rm = e.target.closest("[data-rmrow]");
+    if (!rm) return;
+    const id = rm.closest("tr").dataset.id, row = ed.get().vocab.find((r) => r.id === id);
+    const filled = VOCAB_FIELDS.some(([f]) => String(row?.[f] || "").trim());
+    if (filled && !confirm("Remove this word from the page?")) return;
+    ed.set({ ...ed.get(), vocab: ed.get().vocab.filter((r) => r.id !== id) });
+    ed.persist();
+    draw();
+  });
+  draw();
 }

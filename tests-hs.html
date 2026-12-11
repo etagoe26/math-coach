@@ -1241,6 +1241,11 @@ await section("notebook", async () => {
   log(d0.topic === "" && d0.flag === false && Array.isArray(d0.photos) && !d0.photos.length
     && d1.topic === "X" && d1.flag === true && d1.photos[0].id === "a" && N.pageDefaults({ photos: "bad", topic: 5 }).topic === "",
     "nbcore: new page fields default safely");
+  const vpg = [{ id: "v", subject: "French", title: "Mots", vocab: [{ id: "r1", word: "le cœur", meaning: "the heart", example: "", note: "m." }], updated: 1 }];
+  const vocHits = (q) => N.searchPages(vpg, q).flatMap((g) => g.hits);
+  log(Array.isArray(N.pageDefaults({}).vocab) && N.pageDefaults({}).vocab.length === 0 && N.pageDefaults({ vocab: [{ id: "a" }] }).vocab.length === 1
+    && vocHits("coeur")[0]?.field === "vocab" && vocHits("heart")[0]?.field === "vocab" && /le cœur — the heart — m\./.test(vocHits("heart")[0]?.snippet || ""),
+    "nbcore: search finds vocabulary rows");
   const fs = (w, h) => JSON.stringify(N.fitSize(w, h));
   log(fs(4000, 3000) === '{"w":1600,"h":1200}' && fs(3000, 4000) === '{"w":1200,"h":1600}' && fs(800, 600) === '{"w":800,"h":600}'
     && fs(1601, 1) === '{"w":1600,"h":1}' && fs(1600, 1600) === '{"w":1600,"h":1600}', "nbcore: fitSize shrinks big photos only");
@@ -1254,6 +1259,71 @@ await section("notebook", async () => {
   ], "2026-12");
   log(mc.map((x) => `${x.subject} ${x.n}`).join(", ") === "French 2, Math 1, Other 1, Science 1" && N.monthCounts([], "2026-12").length === 0,
     "nbcore: monthCounts");
+});
+
+// ------------------------------------------------------------------ notebook Review (pure logic in nbreview.js)
+await section("nbreview", async () => {
+  const R = await import("./js/nbreview.js");
+  const cp = { id: "p1", type: "cornell", subject: "French", date: "2026-12-01", cue: "Qu'est-ce que l'élève ?\n\nqu'est-ce que l'eleve\nWhat is a cell\nWhat is a cell membrane\n  " };
+  const c1 = R.cardsFromPages([cp]);
+  log(c1.length === 3 && c1.every((c) => c.kind === "cue") && c1[0].id === "p1:cue:" + R.cueHash("Qu'est-ce que l'élève ?")
+    && R.cueHash("What is a cell?") === R.cueHash("what is a cell") && R.cueHash("What is a cell") !== R.cueHash("What is a cell membrane"),
+    "nbreview: cue hash survives tiny edits");
+  const vp = { id: "p2", type: "vocab", subject: "French", date: "2026-12-01", vocab: [
+    { id: "v1", word: "le chat", meaning: "the cat", example: "Le chat dort.", note: "m." }, { id: "v2", word: "la maison", meaning: "" }] };
+  const c2 = R.cardsFromPages([vp, { id: "b1", type: "blank", cue: "not a card", subject: "Math", date: "2026-12-01" }]);
+  log(c2.map((c) => c.id).join() === "p2:vocab:v1:fwd,p2:vocab:v1:back" && c2[1].prompt === "the cat" && c2[1].answer === "le chat"
+    && c2[0].extra.example === "Le chat dort." && c2[0].extra.note === "m.", "nbreview: vocab rows make two cards");
+  const pr = R.pruneCards({ [c1[0].id]: { box: 2 }, "gone:cue:y": { box: 3 } }, c1);
+  log(Object.keys(pr).join() === c1[0].id && pr[c1[0].id].box === 2, "nbreview: retired cards are pruned");
+  const c3 = R.cardsFromPages([{ id: "unit-g8u3", type: "cornell", subject: "Math", title: "Grade 8 Unit 3: Linear relations", cue: "slope?", date: "2026-12-01" },
+    { id: "o1", type: "cornell", subject: "Music", cue: "", date: "2026-12-01" }]);
+  log(c3.length === 1 && c3[0].subject === "Math" && c3[0].topic === "Linear relations", "nbreview: old pages feed Review");
+  log(R.isLanguage("French") && R.isLanguage("Français") && R.isLanguage("Spanish 2") && !R.isLanguage("English") && !R.isLanguage("Math"),
+    "nbreview: language subjects");
+  const T = "2026-12-11";
+  const a = R.rate(undefined, "got", T), b = R.rate({ box: 2, due: T, history: [{ d: "2026-12-01", r: "got" }] }, "nearly", T);
+  const c = R.rate({ box: 4, due: T, history: [] }, "not", T), d = R.rate({ box: 5, due: T, history: [] }, "got", T);
+  log(a.box === 2 && a.due === "2026-12-14" && a.last === T && a.history.length === 1 && a.history[0].r === "got"
+    && b.box === 2 && b.due === "2026-12-14" && b.history.length === 2 && c.box === 1 && c.due === "2026-12-12"
+    && d.box === 5 && d.due === "2027-01-10", "nbreview: rating moves boxes");
+  const ny = R.rate({ box: 3, due: "2026-12-30", history: [] }, "got", "2026-12-30");
+  log(R.dueOf({ id: "x", date: "2026-12-31" }, {}) === "2027-01-01" && ny.box === 4 && ny.due === "2027-01-13",
+    "nbreview: schedule across the new year");
+  const many = [];
+  const add = (subject, n, due) => { for (let i = 0; i < n; i++) many.push({ id: `${subject}${String(i).padStart(2, "0")}`, subject, date: "2026-10-01" }); };
+  add("Math", 20); add("French", 15); add("Science", 5);
+  const cs = Object.fromEntries(many.map((c) => [c.id, { box: 2, due: "2026-12-10", history: [] }]));
+  cs.Math05.due = "2026-10-12"; // 60 days ago
+  many.push({ id: "New00", subject: "French", date: T });
+  const tc = R.todaysCards(many, cs, T);
+  const noRepeat = tc.slice(0, 9).every((x, i, arr) => i === 0 || x.subject !== arr[i - 1].subject);
+  log(tc.length === 15 && noRepeat && tc.find((x) => x.subject === "Math").id === "Math05" && !tc.some((x) => x.id === "New00")
+    && R.readyCount(many, cs, T) === 15 && R.readyCount([], {}, T) === 0, "nbreview: today's cards after a long break");
+  const res = Array.from({ length: 10 }, (_, i) => ({ id: "r" + i, r: i < 8 ? "got" : "not" }));
+  const st = Object.fromEntries(res.map((x, i) => [x.id, { box: 2, due: i < 3 ? "2026-12-17" : "2026-12-20", history: [] }]));
+  const one = R.summaryText([{ id: "z", r: "not" }], { z: { box: 1, due: "2026-12-12", history: [] } }, T);
+  log(R.summaryText(res, st, T) === "You remembered 8 of 10 today. 3 are coming back on Thursday."
+    && one === "You remembered 0 of 1 today. 1 is coming back tomorrow."
+    && R.summaryText([{ id: "q", r: "got" }], { q: { box: 5, due: "2027-01-04", history: [] } }, T) === "You remembered 1 of 1 today. 1 is coming back on Mon 4 Jan.",
+    "nbreview: summary text");
+  const fp = [{ id: "f1", type: "cornell", date: T, cue: "x", summary: "", updated: 2 }, { id: "f0", type: "cornell", date: "2026-12-10", cue: "", summary: "", updated: 3 },
+    { id: "f2", type: "cornell", date: T, cue: "x", summary: "done", updated: 4 }, { id: "f3", type: "typed", date: T, updated: 5 }];
+  log(R.finishCandidate(fp, T, null)?.id === "f1" && R.finishCandidate(fp, T, T) === null && R.finishCandidate(fp, T, "2026-12-10")?.id === "f1"
+    && R.finishCandidate([fp[1], fp[2]], T, null) === null, "nbreview: finish prompt once a day");
+  log(R.reviewsInMonth({ a: { history: [{ d: "2026-12-01" }, { d: "2026-12-05" }, { d: "2026-11-30" }] }, b: { history: [{ d: "2026-12-09" }] }, c: {} }, "2026-12") === 3,
+    "nbreview: reviews this month");
+  log(R.inkExtent([]) === 0 && R.inkExtent(undefined) === 0 && R.inkExtent([{ pts: [[1, 10], [2, 300]] }, { pts: [[5, 120]] }]) === 300,
+    "nbreview: how far down the handwriting goes");
+  {
+    const cs2 = Object.fromEntries(many.map((c) => [c.id, { box: 2, due: "2026-12-10", history: [] }]));
+    let first = R.todaysCards(many, cs2, T);
+    first.slice(0, 5).forEach((c) => { cs2[c.id] = R.rate(cs2[c.id], "got", T); });
+    const after5 = R.todaysCards(many, cs2, T).length;
+    first.slice(5).forEach((c) => { cs2[c.id] = R.rate(cs2[c.id], "got", T); });
+    log(after5 === 10 && R.todaysCards(many, cs2, T).length === 0 && R.readyCount(many, cs2, T) === 0
+      && R.todaysCards(many, cs2, "2026-12-12").length === 15, "nbreview: the cap of 15 is per day, not per visit");
+  }
 });
 
 document.getElementById("sum").textContent = `${pass} passed, ${fail} failed`;

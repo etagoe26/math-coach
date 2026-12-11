@@ -43,7 +43,10 @@ A tablet math app for a Grade 8 student. It covers the foundations first, then G
   - **My Notebook icon**: long-press Math Coach on the home screen and drag "My Notebook" out. It opens a Notebook-only mode (`./?nb=1#/notebook`) with its own tabs (Notebook, Search, All pages), no lessons, practice prompts or streaks, and a "Math Coach ›" link back.
   - **Subjects and topics**: subject shelves that can be renamed and given a colour and cover emoji, then topic folders, then pages. "Today's class" starts a dated page in two taps. Math unit notes land on the Math shelf with the unit as the topic. A ❓ "Ask my teacher" flag collects confusing pages.
   - **Photos** from the camera or gallery, shrunk on the tablet (1600 px, JPEG), each with a "What does this show?" caption box. Photos live in their own IndexedDB store and are included in backups.
-  - **Search** across titles, topics, cue columns, summaries, typed notes and photo captions, ignoring accents ("eleve" finds "élève"). Handwriting isn't searchable.
+  - **Search** across titles, topics, cue columns, summaries, typed notes, vocabulary rows and photo captions, ignoring accents ("eleve" finds "élève"). Handwriting isn't searchable.
+  - **Vocabulary pages** for languages: word · meaning · example sentence · note rows, with an optional handwriting area. Today's class offers one first for language subjects.
+  - **Review**: each cue-column line and each vocabulary row (both ways) becomes a card. She writes her answer first, taps Show, and rates herself Got it / Nearly / Not yet. Boxes 1–5 come back after 1, 3, 7, 14 and 30 days; at most 15 cards a day, mixed across subjects. Feedback is progress only ("You remembered 8 of 10 today."), no points or streaks. Card schedules live in the child's state (`notebook.cards`), so backups carry them.
+  - **Finish this page**: a same-day prompt for a Cornell page with no questions or summary yet; "Not now" hides it until tomorrow.
   - Works with finger or stylus. Once a stylus is used, fingers scroll instead of draw.
   - 5 pen colours, highlighter, eraser, undo.
   - Every unit has its own "My Notes" page.
@@ -118,6 +121,8 @@ For local testing only, `?dev=unlock` on localhost opens every grade for that pa
 | `js/notebook.js` | Notebook page editor |
 | `js/nbcore.js` | Notebook logic without screens: subjects, topic folders, search, photo sizes, backup plans, Grown-ups counts |
 | `js/photos.js` | Notebook photos: pick, shrink, caption |
+| `js/nbreview.js` | Notebook Review logic without screens: cards from notes, box schedule, today's set, summary text |
+| `js/nbsession.js` | A Notebook Review session: write first, Show, rate |
 | `js/store.js` | Progress (localStorage), notebook pages and photos (IndexedDB) |
 | `js/expr.js` | Expression parser, evaluator, equivalence check and pretty preview |
 | `js/answers.js` | Grade 9+ marking: answer kinds and form rules |
